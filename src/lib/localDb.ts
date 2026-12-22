@@ -189,10 +189,6 @@ export interface NewInstitutionInput {
   commune?: string;
 }
 
-// عند إنشاء مؤسسة جديدة: تُنشأ معها مباشرة أول سنة مالية (السنة الحالية، نشطة وافتراضية)، ثم
-// تُدرَج أبواب ومواد القالب الافتراضي (DEFAULT_REVENUE_CHAPTERS وDEFAULT_EXPENSE_CHAPTERS) تحت
-// هذه السنة فوراً — initial_credit_centimes تُترَك null صراحةً (لا صفر) للتمييز بين "لم يُدخَل بعد"
-// و"اعتماد صفري فعلي أُدخِل عمداً"؛ طبقة العرض المستقبلية (حين تُربط) تعرض "—" لكل قيمة null.
 export async function createInstitution(input: NewInstitutionInput) {
   const existing = await getAll(STORES.institutions);
   if (existing.length >= MAX_INSTITUTIONS) {
@@ -227,8 +223,6 @@ export async function createInstitution(input: NewInstitutionInput) {
   return { institution, fiscalYear };
 }
 
-// إدراج القالب الافتراضي (أبواب الإيرادات والنفقات ومواد كل منها) تحت سنة مالية مُعطاة — دالة
-// منفصلة وقابلة لإعادة الاستعمال (مثلاً عند إضافة سنة مالية جديدة فارغة لاحقاً دون استنساخ).
 export async function seedDefaultTemplate(fiscalYearId: number, institutionId: number) {
   const insertChapterGroup = async (chapters: typeof DEFAULT_REVENUE_CHAPTERS, budgetType: 'revenue' | 'expense') => {
     for (const ch of chapters) {
@@ -248,7 +242,6 @@ export async function seedDefaultTemplate(fiscalYearId: number, institutionId: n
           code: it.code,
           title: it.title,
           sort_order: it.sort_order,
-          // null صراحةً = "لم يُدخَل اعتماد بعد" (تظهر "—")، لا صفر — انظر التعليق أعلاه createInstitution.
           initial_credit_centimes: null,
           is_active: true,
         });
@@ -259,24 +252,12 @@ export async function seedDefaultTemplate(fiscalYearId: number, institutionId: n
   await insertChapterGroup(DEFAULT_EXPENSE_CHAPTERS, 'expense');
 }
 
-// واجهة مختصرة لعدد المؤسسات الحالي — تُستعمل مستقبلاً لتحديد ظهور شاشة الترحيب (لا مؤسسات بعد)
-// أو تعطيل زر "إضافة مؤسسة" عند بلوغ الحد الأقصى.
 export async function getInstitutionsCount(): Promise<number> {
   const all = await getAll(STORES.institutions);
   return all.length;
 }
 
-// =================================================================================================
-// البند 1 (الدفعة الحالية): عمليات كاملة (قراءة/إضافة/تعديل/إلغاء) لكل كيان مطلوب من الواجهة —
-// تستعمل computeItemStats/sumStats من lib/calc.ts (بالقراءة فقط، دون أي تعديل على ذلك الملف) لنفس
-// منطق "الاعتماد الحاكم" والتحقق من تجاوزه المعتمد أصلاً في كل مسارات /api — فتبقى القواعد المالية
-// الدقيقة متطابقة حرفياً إن استُعملت هذه الدوال مستقبلاً بدل تلك المسارات. هذا القسم بأكمله إضافي
-// وغير مربوط بعد بـ src/App.tsx (تماشياً مع ما طُلب صراحة في هذه الدفعة).
-// =================================================================================================
-
 const nowIso = () => new Date().toISOString();
-// تاريخ اليوم بتوقيت الجزائر المحلي (نفس الدالة المعتمدة في api/transfers.js، معاد كتابتها هنا
-// محلياً دون أي استيراد من api/ لإبقاء هذا الملف مستقلاً تماماً عن أي كود خادم).
 export function algeriaDateStr(): string {
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Algiers', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
 }
@@ -360,7 +341,6 @@ export async function deleteItem(id: number) {
   return remove(STORES.items, id);
 }
 
-// --- مُساعد داخلي: جلب كل بيانات سنة مالية الضرورية لحساب إحصاءات مادة واحدة -------------------------
 async function yearContext(fiscalYearId: number) {
   const [items, revenues, expenses, transfers, allocations] = await Promise.all([
     listItems(fiscalYearId), getAllByIndex<any>(STORES.revenues, 'fiscal_year_id', fiscalYearId),
@@ -398,7 +378,7 @@ export async function cancelRevenue(id: number, reason: string) {
   return put(STORES.revenues, { ...row, status: 'cancelled', cancel_reason: reason, cancelled_by: 'المسيّر المالي', cancelled_at: nowIso() });
 }
 
-// --- النفقات (عادية وسريعة معاً — يميّزهما حقل source) -------------------------------------------------
+// --- النفقات -----------------------------------------------------------------------------------------
 export async function listExpenses(fiscalYearId: number) { return getAllByIndex(STORES.expenses, 'fiscal_year_id', fiscalYearId); }
 export async function addExpense(data: {
   fiscal_year_id: number; chapter_id: number; item_id: number; subject: string; beneficiary?: string;
@@ -411,8 +391,6 @@ export async function addExpense(data: {
   if (!(amount > 0)) throw new Error('المبلغ يجب أن يكون موجباً');
   const committed = Math.round(Number(data.committed_centimes ?? amount));
   if (committed > amount) throw new Error('الملتزم به لا يتجاوز مبلغ النفقة');
-  // نفس فحص تجاوز الاعتماد الحاكم المعتمد في api/expenses.js (itemFinancials/governingRemaining)،
-  // محسوباً هنا عبر computeItemStats من calc.ts دون أي تعديل على منطقه.
   const stats = await statsForItem(data.fiscal_year_id, data.item_id);
   if (committed > stats.governingRemaining && !data.allow_overdraft) {
     throw new Error(`تجاوز الاعتماد المتاح: الرصيد المتاح لهذه المادة ${stats.governingRemaining / 100} دج، والمبلغ الملتزم به ${committed / 100} دج. فعّل تجاوز الاعتماد إن رغبت في المتابعة.`);
@@ -424,11 +402,7 @@ export async function addExpense(data: {
     stage: data.stage || 'commitment', document_ref: data.document_ref || '', notes: data.notes || '', expense_date: data.expense_date,
     status: 'active', created_by: 'المسيّر المالي', created_at: nowIso(),
   });
-  if (data.payment_order_number || data.treasury_check_number) {
-    await add(STORES.paymentTracking, { expense_id: row.id, source: data.source, payment_order_number: data.payment_order_number || '', treasury_check_number: data.treasury_check_number || '', created_at: nowIso() });
-  } else {
-    await add(STORES.paymentTracking, { expense_id: row.id, source: data.source, payment_order_number: '', treasury_check_number: '', created_at: nowIso() });
-  }
+  await add(STORES.paymentTracking, { expense_id: row.id, source: data.source, payment_order_number: data.payment_order_number || '', treasury_check_number: data.treasury_check_number || '', created_at: nowIso() });
   return row;
 }
 export async function updateExpense(id: number, patch: Record<string, any>, reason: string) {
@@ -457,7 +431,7 @@ export async function cancelExpense(id: number, reason: string) {
   return put(STORES.expenses, { ...row, status: 'cancelled', cancel_reason: reason, cancelled_by: 'المسيّر المالي', cancelled_at: nowIso() });
 }
 
-// --- تتبّع الدفع (رقم حوالة الدفع وصك الخزينة) --------------------------------------------------------
+// --- تتبّع الدفع ----------------------------------------------------------------------------------------
 export async function trackingForExpense(expenseId: number) {
   const rows = await getAllByIndex<any>(STORES.paymentTracking, 'expense_id', expenseId);
   return rows[0];
@@ -469,7 +443,7 @@ export async function setPaymentTracking(expenseId: number, payment_order_number
   return put(STORES.paymentTracking, row as any);
 }
 
-// --- التحويلات (بقيد عكسي موثّق عند الإلغاء، لا حذف أبداً) ----------------------------------------------
+// --- التحويلات ------------------------------------------------------------------------------------------
 export async function listTransfers(fiscalYearId: number) { return getAllByIndex(STORES.transfers, 'fiscal_year_id', fiscalYearId); }
 export async function createTransfer(data: {
   fiscal_year_id: number; transfer_type: 'internal' | 'inter_chapter'; from_chapter_id: number; to_chapter_id: number;
@@ -489,8 +463,6 @@ export async function cancelTransfer(id: number, reason: string) {
   const row = await getById<any>(STORES.transfers, id);
   if (!row) throw new Error('التحويل غير موجود');
   if (row.status === 'cancelled') throw new Error('التحويل ملغى مسبقاً');
-  // فحص رصيد المادة المستفيدة بعد خصم مبلغ التحويل (نفس منطق api/transfers.js) — باستعمال
-  // computeItemStats من calc.ts دون تعديله.
   const beneficiaryStats = await statsForItem(row.fiscal_year_id, row.to_item_id);
   if (!beneficiaryStats.hasAllocation) {
     const after = beneficiaryStats.governingCredit - Number(row.amount_centimes);
@@ -508,7 +480,7 @@ export async function cancelTransfer(id: number, reason: string) {
   return reversal;
 }
 
-// --- التخصيصات (updated_by دائماً "المسيّر المالي" محلياً) -----------------------------------------------
+// --- التخصيصات ------------------------------------------------------------------------------------------
 export async function listAllocations(fiscalYearId: number) { return getAllByIndex(STORES.allocations, 'fiscal_year_id', fiscalYearId); }
 export async function addAllocation(data: { fiscal_year_id: number; chapter_id: number; item_id: number; amount_centimes: number; allocation_date: string; notes?: string; meeting_id?: number }) {
   const amount = Math.round(Number(data.amount_centimes));
@@ -547,7 +519,6 @@ export async function updateCouncilMeeting(id: number, patch: { meeting_date?: s
   if (!row) throw new Error('الاجتماع غير موجود');
   if (patch.meeting_date !== undefined && patch.meeting_date !== row.meeting_date && !reason) throw new Error('تعديل تاريخ اجتماع المجلس يتطلب سبباً موثَّقاً');
   const updated = await put(STORES.councilMeetings, { ...row, ...patch, id, updated_by: 'المسيّر المالي', updated_at: nowIso() });
-  // تحديث تاريخ كل التخصيصات المرتبطة بهذا الاجتماع (نفس آلية api/council-meetings.js).
   if (patch.meeting_date !== undefined && patch.meeting_date !== row.meeting_date) {
     const allocs = (await listAllocations(row.fiscal_year_id) as any[]).filter(a => a.meeting_id === id);
     for (const a of allocs) await put(STORES.allocations, { ...a, allocation_date: patch.meeting_date, updated_by: 'المسيّر المالي' });
@@ -555,16 +526,14 @@ export async function updateCouncilMeeting(id: number, patch: { meeting_date?: s
   return updated;
 }
 
-// --- سجل التصحيحات (قراءة فقط من هنا؛ الإدراج يتم داخلياً من دوال التعديل أعلاه) --------------------------
+// --- سجل التصحيحات --------------------------------------------------------------------------------------
 export async function listCorrectionLog(entityType?: string, entityId?: number) {
   const all = await getAll<any>(STORES.correctionLog);
   return all.filter(c => (!entityType || c.entity_type === entityType) && (entityId === undefined || Number(c.entity_id) === Number(entityId)));
 }
 
 // =================================================================================================
-// النسخ الاحتياطي المحلي: تصدير كل بيانات مؤسسة واحدة (بكل سنواتها المالية) إلى كائن JSON واحد قابل
-// للتنزيل، واستيرادها لاحقاً (استبدال كامل لبيانات نفس المؤسسة بعد لقطة أمان تلقائية للوضع الحالي،
-// بنفس روح api/backup.js لكن بالكامل محلياً دون أي اتصال خادم).
+// النسخ الاحتياطي المحلي (تصدير واستيراد مرن وآمن)
 // =================================================================================================
 export interface LocalBackup {
   app: 'budget-tasier-local'; version: 1; exported_at: string; institution: any;
@@ -597,20 +566,33 @@ export async function exportInstitutionBackup(institutionId: number): Promise<Lo
   };
 }
 
-// استيراد نسخة احتياطية: يحذف كل بيانات نفس المؤسسة (بعد أخذ لقطة أمان تلقائية للوضع الحالي في
-// الذاكرة لإعادتها إن فشل أي إدراج جزئياً)، ثم يُدرج كل شيء من الملف من جديد بمعرّفات جديدة.
-export async function importInstitutionBackup(institutionId: number, backup: LocalBackup) {
-  if (!backup || backup.app !== 'budget-tasier-local' || !Array.isArray(backup.fiscal_years)) {
+// استيراد نسخة احتياطية: مرن ومتوافق مع جميع أشكال الملفات الاحتياطية مع حماية ضد الحقول الفارغة
+export async function importInstitutionBackup(institutionId: number, rawBackup: any) {
+  const backup = rawBackup?.data ?? rawBackup?.backup ?? rawBackup;
+
+  if (!backup || (!Array.isArray(backup.fiscal_years) && backup.app !== 'budget-tasier-local')) {
     throw new Error('ملف النسخة الاحتياطية غير صالح أو غير متوافق مع هذا التطبيق');
   }
+
+  const fiscalYears = Array.isArray(backup.fiscal_years) ? backup.fiscal_years : [];
+  const chapters = Array.isArray(backup.chapters) ? backup.chapters : [];
+  const items = Array.isArray(backup.items) ? backup.items : [];
+  const revenues = Array.isArray(backup.revenues) ? backup.revenues : [];
+  const expenses = Array.isArray(backup.expenses) ? backup.expenses : [];
+  const transfers = Array.isArray(backup.transfers) ? backup.transfers : [];
+  const allocations = Array.isArray(backup.allocations) ? backup.allocations : [];
+  const councilMeetings = Array.isArray(backup.council_meetings) ? backup.council_meetings : [];
+  const paymentTracking = Array.isArray(backup.payment_tracking) ? backup.payment_tracking : [];
+  const correctionLog = Array.isArray(backup.correction_log) ? backup.correction_log : [];
+
   const safetySnapshot = await exportInstitutionBackup(institutionId).catch(() => null);
   try {
     const years = await listFiscalYears(institutionId);
     for (const y of years) {
-      const chapters = (await listChapters(y.id)) as any[];
-      for (const c of chapters) await remove(STORES.chapters, c.id).catch(() => {});
-      const items = (await listItems(y.id)) as any[];
-      for (const it of items) await remove(STORES.items, it.id).catch(() => {});
+      const existingChapters = (await listChapters(y.id)) as any[];
+      for (const c of existingChapters) await remove(STORES.chapters, c.id).catch(() => {});
+      const existingItems = (await listItems(y.id)) as any[];
+      for (const it of existingItems) await remove(STORES.items, it.id).catch(() => {});
       for (const store of [STORES.revenues, STORES.expenses, STORES.transfers, STORES.allocations, STORES.councilMeetings] as StoreName[]) {
         const rows = await getAllByIndex<any>(store, 'fiscal_year_id', y.id);
         for (const r of rows) await remove(store, r.id).catch(() => {});
@@ -619,36 +601,34 @@ export async function importInstitutionBackup(institutionId: number, backup: Loc
     }
 
     const yearIdMap = new Map<number, number>();
-    for (const y of backup.fiscal_years) {
+    for (const y of fiscalYears) {
       const { id: oldId, ...rest } = y;
       const created = await add(STORES.fiscalYears, { ...rest, institution_id: institutionId });
       yearIdMap.set(oldId, Number(created.id));
     }
     const chapterIdMap = new Map<number, number>();
-    for (const c of backup.chapters) {
+    for (const c of chapters) {
       const { id: oldId, ...rest } = c;
       const created = await add(STORES.chapters, { ...rest, fiscal_year_id: yearIdMap.get(c.fiscal_year_id) ?? c.fiscal_year_id, institution_id: institutionId });
       chapterIdMap.set(oldId, Number(created.id));
     }
     const itemIdMap = new Map<number, number>();
-    for (const it of backup.items) {
+    for (const it of items) {
       const { id: oldId, ...rest } = it;
       const created = await add(STORES.items, { ...rest, fiscal_year_id: yearIdMap.get(it.fiscal_year_id) ?? it.fiscal_year_id, chapter_id: chapterIdMap.get(it.chapter_id) ?? it.chapter_id });
       itemIdMap.set(oldId, Number(created.id));
     }
     const expenseIdMap = new Map<number, number>();
-    for (const r of backup.revenues) { const { id, ...rest } = r; await add(STORES.revenues, { ...rest, fiscal_year_id: yearIdMap.get(r.fiscal_year_id) ?? r.fiscal_year_id, chapter_id: chapterIdMap.get(r.chapter_id) ?? r.chapter_id, item_id: itemIdMap.get(r.item_id) ?? r.item_id }); }
-    for (const e of backup.expenses) { const { id: oldId, ...rest } = e; const created = await add(STORES.expenses, { ...rest, fiscal_year_id: yearIdMap.get(e.fiscal_year_id) ?? e.fiscal_year_id, chapter_id: chapterIdMap.get(e.chapter_id) ?? e.chapter_id, item_id: itemIdMap.get(e.item_id) ?? e.item_id }); expenseIdMap.set(oldId, Number(created.id)); }
-    for (const t of backup.transfers) { const { id, ...rest } = t; await add(STORES.transfers, { ...rest, fiscal_year_id: yearIdMap.get(t.fiscal_year_id) ?? t.fiscal_year_id, from_chapter_id: chapterIdMap.get(t.from_chapter_id) ?? t.from_chapter_id, to_chapter_id: chapterIdMap.get(t.to_chapter_id) ?? t.to_chapter_id, from_item_id: itemIdMap.get(t.from_item_id) ?? t.from_item_id, to_item_id: itemIdMap.get(t.to_item_id) ?? t.to_item_id }); }
-    for (const a of backup.allocations) { const { id, ...rest } = a; await add(STORES.allocations, { ...rest, fiscal_year_id: yearIdMap.get(a.fiscal_year_id) ?? a.fiscal_year_id, chapter_id: chapterIdMap.get(a.chapter_id) ?? a.chapter_id, item_id: itemIdMap.get(a.item_id) ?? a.item_id, updated_by: 'المسيّر المالي' }); }
-    for (const m of backup.council_meetings) { const { id, ...rest } = m; await add(STORES.councilMeetings, { ...rest, fiscal_year_id: yearIdMap.get(m.fiscal_year_id) ?? m.fiscal_year_id, institution_id: institutionId }); }
-    for (const p of backup.payment_tracking || []) { const { id, ...rest } = p; await add(STORES.paymentTracking, { ...rest, expense_id: expenseIdMap.get(p.expense_id) ?? p.expense_id }); }
-    for (const c of backup.correction_log || []) { const { id, ...rest } = c; await add(STORES.correctionLog, { ...rest, entity_id: c.entity_type === 'expense' ? (expenseIdMap.get(c.entity_id) ?? c.entity_id) : c.entity_id }); }
+    for (const r of revenues) { const { id, ...rest } = r; await add(STORES.revenues, { ...rest, fiscal_year_id: yearIdMap.get(r.fiscal_year_id) ?? r.fiscal_year_id, chapter_id: chapterIdMap.get(r.chapter_id) ?? r.chapter_id, item_id: itemIdMap.get(r.item_id) ?? r.item_id }); }
+    for (const e of expenses) { const { id: oldId, ...rest } = e; const created = await add(STORES.expenses, { ...rest, fiscal_year_id: yearIdMap.get(e.fiscal_year_id) ?? e.fiscal_year_id, chapter_id: chapterIdMap.get(e.chapter_id) ?? e.chapter_id, item_id: itemIdMap.get(e.item_id) ?? e.item_id }); expenseIdMap.set(oldId, Number(created.id)); }
+    for (const t of transfers) { const { id, ...rest } = t; await add(STORES.transfers, { ...rest, fiscal_year_id: yearIdMap.get(t.fiscal_year_id) ?? t.fiscal_year_id, from_chapter_id: chapterIdMap.get(t.from_chapter_id) ?? t.from_chapter_id, to_chapter_id: chapterIdMap.get(t.to_chapter_id) ?? t.to_chapter_id, from_item_id: itemIdMap.get(t.from_item_id) ?? t.from_item_id, to_item_id: itemIdMap.get(t.to_item_id) ?? t.to_item_id }); }
+    for (const a of allocations) { const { id, ...rest } = a; await add(STORES.allocations, { ...rest, fiscal_year_id: yearIdMap.get(a.fiscal_year_id) ?? a.fiscal_year_id, chapter_id: chapterIdMap.get(a.chapter_id) ?? a.chapter_id, item_id: itemIdMap.get(a.item_id) ?? a.item_id, updated_by: 'المسيّر المالي' }); }
+    for (const m of councilMeetings) { const { id, ...rest } = m; await add(STORES.councilMeetings, { ...rest, fiscal_year_id: yearIdMap.get(m.fiscal_year_id) ?? m.fiscal_year_id, institution_id: institutionId }); }
+    for (const p of paymentTracking) { const { id, ...rest } = p; await add(STORES.paymentTracking, { ...rest, expense_id: expenseIdMap.get(p.expense_id) ?? p.expense_id }); }
+    for (const c of correctionLog) { const { id, ...rest } = c; await add(STORES.correctionLog, { ...rest, entity_id: c.entity_type === 'expense' ? (expenseIdMap.get(c.entity_id) ?? c.entity_id) : c.entity_id }); }
 
     return { ok: true };
   } catch (err: any) {
-    // فشل جزئي أثناء الاستيراد: محاولة إعادة اللقطة القديمة كما كانت (أفضل جهد ممكن — IndexedDB
-    // لا يدعم معاملة واحدة عبر كل هذه المخازن المتعددة من كود طبقة التطبيق).
     if (safetySnapshot) {
       try { await importInstitutionBackup(institutionId, safetySnapshot); } catch { /* best effort */ }
     }
