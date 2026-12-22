@@ -1,0 +1,187 @@
+@import url('https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800;900&family=Cairo:wght@600;700;800;900&display=swap');
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* ===== الهوية البصرية: أزرق داكن (Dark Navy) أساسياً، أزرق متوسط/فاتح للبطاقات والأزرار،
+   سماوي لإبراز الأرصدة والمؤشرات، أصفر/كهرماني للمبالغ المستدعية للانتباه ===== */
+html { direction: rtl; }
+/* حماية عامة ضد التمرير الأفقي للصفحة بأكملها على الهاتف: لا يسمح لأي عنصر فرعي بتوسيع الصفحة
+   أفقياً خارج حدود الشاشة مهما كان محتواه (مثل قائمة منسدلة بعناصر نصية طويلة) — overflow-x:clip
+   يقتصر أثره على المحور الأفقي فقط (لا يمسّ التمرير العمودي الطبيعي للصفحة إطلاقاً)، ولا يُغيِّر
+   موضع العناصر ذات position:fixed (كالقائمة الجانبية ونوافذ الحوار) لأنها تتموضع دائماً بالنسبة
+   للـ viewport لا بالنسبة لهذا العنصر. */
+html, body, #root { max-width: 100%; overflow-x: clip; }
+main { max-width: 100%; overflow-x: clip; }
+/* بديل صريح ومستقل عن فئة Tailwind !w-auto لحقول/قوائم الفلاتر في بقية الشاشات (الإيرادات،
+   التحويلات، التقارير، السجلات...): عرض كامل (شبكة عمود واحد فعلياً بفضل flex-wrap على الحاوية)
+   على الهاتف، ويعود لعرضه الطبيعي حسب المحتوى من نقطة sm فصاعداً تماماً كما كان قبل هذا التعديل —
+   لا تغيير إطلاقاً على الحاسوب. القائمة المنسدلة تحديداً قد تتمدد تلقائياً في المتصفح لتناسب أطول
+   نص خيار بداخلها (مثل تسميات العناصر الطويلة)، فتدفع الصف بأكمله خارج حدود الشاشة على الهاتف إن
+   بقيت بعرضها الحر؛ هذا الحل يفرض عرضاً كاملاً صريحاً دون الاعتماد على تجاوز فئة Tailwind الأصلية.*/
+.fw-auto { width: 100%; max-width: 100%; min-width: 0; }
+@media (min-width: 640px) { .fw-auto { width: auto; max-width: none; } }
+/* منع القائمة المنسدلة المغلقة من عرض نص طويل يتجاوز عرضها — تأثير بصري بحت على القيمة المختارة
+   الظاهرة، لا يغيّر أبداً خيارات القائمة نفسها عند فتحها ولا قيمتها المحفوظة. */
+select.inp { text-overflow: ellipsis; overflow: hidden; white-space: nowrap; }
+/* هوامش آمنة (safe-area-inset) أعلى وأسفل الصفحة: تمنع شريط حالة الهاتف أو خط الإشارة السفلي
+   (الشائعين عند تشغيل التطبيق كتطبيق مثبَّت PWA بملء الشاشة بفضل viewport-fit=cover) من تغطية
+   المحتوى العلوي أو الأزرار السفلية — env() يُرجع 0px تلقائياً على الأجهزة التي لا تملك هذه
+   الحواف (كل أجهزة الحاسوب وأغلب الهواتف)، فلا يُغيَّر أي تخطيط حالي هناك. */
+body {
+  font-family: 'Tajawal', 'Segoe UI', sans-serif; background: #eef2f8; color: #0b1830; transition: background-color .2s, color .2s;
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+.font-head { font-family: 'Cairo', 'Tajawal', sans-serif; }
+.num { font-variant-numeric: tabular-nums; direction: ltr; unicode-bidi: embed; }
+input[type='date'], input[type='number'] { direction: ltr; text-align: right; }
+::-webkit-scrollbar { width: 8px; height: 8px; } ::-webkit-scrollbar-thumb { background: #b7c6e0; border-radius: 99px; }
+.card { background: #fff; border: 1px solid #dce5f5; border-radius: 1rem; box-shadow: 0 1px 3px rgba(11,24,48,.06); }
+.btn-p { background:#0f2a5c; color:#fff; border-radius:.6rem; padding:.5rem 1rem; font-weight:700; } .btn-p:hover{ background:#0a1d42; } .btn-p:disabled{ opacity:.5; }
+.btn-s { background:#eaf1fb; color:#0b1830; border:1px solid #cfdcf2; border-radius:.6rem; padding:.45rem .85rem; font-weight:700; } .btn-s:hover{ background:#dce8f8; }
+.btn-d { background:#fef2f2; color:#b91c1c; border:1px solid #fecaca; border-radius:.6rem; padding:.45rem .85rem; font-weight:700; }
+.inp { width:100%; border:1px solid #c7d6ee; border-radius:.6rem; padding:.5rem .7rem; background:#fff; } .inp:focus{ outline:2px solid #38bdf8; }
+.lbl { display:block; font-size:.8rem; font-weight:700; margin-bottom:.25rem; color:#2b3f63; }
+th { background:#eaf1fb; font-size:.78rem; } td, th { padding:.5rem .6rem; border-bottom:1px solid #e7edf8; text-align:right; vertical-align:top; }
+
+/* إعادة تلوين فئات Tailwind الخضراء المستعملة سابقاً كهوية للعلامة، لتصبح أزرق داكن/متوسط وسماوياً،
+   دون المساس بأي أصناف دلالية أخرى (أحمر للخطر، كهرماني/أصفر للتنبيه يبقى كما هو). */
+.bg-green-950 { background-color: #081429 !important; }
+.bg-green-900 { background-color: #0b1830 !important; }
+.bg-green-800 { background-color: #10275a !important; }
+.bg-green-600 { background-color: #0ea5e9 !important; }
+.bg-green-100 { background-color: #dceefc !important; }
+.bg-green-50  { background-color: #eef6fd !important; }
+.border-green-600 { border-color: #0ea5e9 !important; }
+.border-green-200 { border-color: #bcd6f5 !important; }
+.border-green-100 { border-color: #d7e7fa !important; }
+.text-green-300 { color: #7dd3fc !important; }
+.text-green-700 { color: #0369a1 !important; }
+.text-green-800 { color: #0c2d64 !important; }
+.text-green-900 { color: #0b1830 !important; }
+.text-green-950 { color: #081429 !important; }
+.hover\:bg-green-700:hover { background-color: #0c2d64 !important; }
+
+.lbl { color:#2b3f63; }
+
+/* الوضع الداكن: يُحتفظ به مع ملاءمته للهوية الجديدة (أزرق داكن جداً كخلفية، أزرق متوسط/سماوي كإبراز) */
+.dark body { background: #060e1f; color: #e7edf9; }
+.dark .card { background: #0d1a33; border-color: #1c2d4e; box-shadow: 0 1px 3px rgba(0,0,0,.4); }
+.dark .btn-p { background:#38bdf8; color:#04101f; } .dark .btn-p:hover{ background:#7dd3fc; }
+.dark .btn-s { background:#142544; color:#e7edf9; border-color:#24375c; } .dark .btn-s:hover{ background:#1c3156; }
+.dark .btn-d { background:#2a1313; color:#fca5a5; border-color:#4a1f1f; }
+.dark .inp { background:#0f1e38; border-color:#24375c; color:#e7edf9; } .dark .inp:focus{ outline-color:#38bdf8; }
+.dark .lbl { color:#9db3dc; }
+.dark th { background:#142544; color:#cfe0fb; } .dark td, .dark th { border-bottom-color:#1c2d4e; }
+.dark ::-webkit-scrollbar-thumb { background: #24375c; }
+.dark .bg-amber-50 { background:#2a2110; border-color:#4a3a14; color:#f3d98b; }
+.dark .bg-green-50 { background:#0f2440 !important; border-color:#1e3a63 !important; color:#bfe4fb !important; }
+.dark .bg-green-100 { background:#123055 !important; color:#bfe4fb !important; }
+.dark .bg-green-600 { background-color: #0ea5e9 !important; }
+.dark .bg-green-800 { background-color: #1b4fa0 !important; }
+.dark .bg-green-900 { background-color: #0b1830 !important; }
+.dark .bg-green-950 { background-color: #050c1a !important; }
+.dark .border-green-600 { border-color: #38bdf8 !important; }
+.dark .border-green-200 { border-color: #24375c !important; }
+.dark .text-green-300 { color: #7dd3fc !important; }
+.dark .text-green-700, .dark .text-green-800, .dark .text-green-900 { color: #7dd3fc !important; }
+.dark .bg-gray-100 { background:#142544; }
+.dark .text-gray-400, .dark .text-gray-500 { color:#8aa0cf; }
+.dark .text-gray-600, .dark .text-gray-700 { color:#b7c7e8; }
+@media print {
+  .no-print { display: none !important; }
+  .print-area { box-shadow:none !important; border:none !important; }
+  body { background: #fff; padding-top: 0; padding-bottom: 0; }
+  @page { size: A4 landscape; margin: 10mm; }
+}
+
+/* وميض تحذير تجاوز الاعتماد المالي: حركة واحدة قصيرة (غير متكررة وغير مزعجة) تتوقف تلقائياً
+   وتترك الخلفية شفافة، بينما تبقى رسالة التحذير نفسها ظاهرة حتى يُغلقها المستخدم. */
+@keyframes overdraftFlash {
+  0%, 100% { background-color: rgba(220,38,38,0); }
+  20% { background-color: rgba(220,38,38,.55); }
+  45% { background-color: rgba(249,115,22,.45); }
+  70% { background-color: rgba(220,38,38,.55); }
+}
+.overdraft-flash-bg { animation: overdraftFlash 1.1s ease-in-out 1 both; }
+@media (prefers-reduced-motion: reduce) {
+  .overdraft-flash-bg { animation: none; background-color: rgba(220,38,38,.35); }
+}
+
+/* وميض واضح كإضاءة سيارة الإسعاف لأيقونة إشعارات رأس الصفحة (عمليات بانتظار استكمال رقم حوالة
+   الدفع، سريعة وعادية معاً): تناوب لوني فعلي بين أحمر داكن (#dc2626) وأحمر فاتح (#fca5a5) مع توهج
+   محيط، دورة كاملة كل 0.9 ثانية تقريباً (أقل من 3 وميضات في الثانية بوضوح). مع تفعيل المستخدم لخيار
+   تقليل الحركة في نظامه: تتوقف الحركة تماماً وتبقى حمراء ثابتة (#dc2626) بإطار واضح، دون أي وميض،
+   لتبقى الحالة مفهومة بصرياً دون أي اهتزاز. */
+@keyframes notifBellPulse {
+  0%, 100% { background-color: #dc2626; box-shadow: 0 0 0 0 rgba(220,38,38,.6), 0 0 6px 1px rgba(220,38,38,.5); }
+  50% { background-color: #fca5a5; box-shadow: 0 0 0 7px rgba(220,38,38,0), 0 0 14px 5px rgba(252,165,165,.85); }
+}
+.notif-bell-pulse { animation: notifBellPulse .9s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .notif-bell-pulse { animation: none; background-color: #dc2626; border: 2px solid #fca5a5; box-shadow: 0 0 0 2px rgba(220,38,38,.35); }
+}
+
+/* كتل عرض "القيمة السابقة/الجديدة" في سجل التدقيق وسجل التصحيحات — ألوان خلفية/نص متباينة بذاتها
+   في الوضعين الفاتح والداكن معاً، بدل الاعتماد على فئات Tailwind الخام غير المكتملة التغطية. */
+.diff-old { background:#fef2f2; border:1px solid #fecaca; color:#7f1d1d; }
+.diff-new { background:#eef6fd; border:1px solid #bcd6f5; color:#0b3d66; }
+.dark .diff-old { background:#2a1313; border-color:#4a1f1f; color:#fca5a5; }
+.dark .diff-new { background:#0f2440; border-color:#1e3a63; color:#bfe4fb; }
+
+/* البند 4 (المرحلة 2): على الهاتف فقط (أقل من نقطة lg = 1024px، المطابقة لنفس نقطة التحوّل
+   المعتمدة في كل الشريط الجانبي والتخطيط العام)، كل زر وحقل إدخال يحصل على ارتفاع 44 بكسل على
+   الأقل (حد أدنى مريح للمس)، وحقول الإدخال/القوائم تحصل على خط 16 بكسل تحديداً — هذا يمنع تكبير
+   Safari لصفحة iOS تلقائياً عند التركيز على حقل بخط أصغر من 16px، وهو سلوك مزعج شائع جداً في نماذج
+   الهواتف. لا تغيير إطلاقاً على الحاسوب (lg فما فوق) — نفس الأحجام الحالية تماماً. */
+@media (max-width: 1023px) {
+  .btn-p, .btn-s, .btn-d { min-height: 44px; }
+  .inp, select.inp { min-height: 44px; font-size: 16px; }
+}
+
+/* البند 5 (المرحلة 2): أزرار الحفظ/الإلغاء الختامية داخل كل نافذة منبثقة (مكوّن Modal الموحَّد،
+   الذي يُمرَّر محتواه كـ overflow-y-auto قابل للتمرير) تبقى ظاهرة أثناء التمرير بدل الاختفاء خارج
+   حدود الشاشة في النماذج الطويلة — عبر position:sticky مثبَّت على نفس حاوية التمرير (.card نفسها)
+   دون أي تعديل في بنية أي نموذج على حدة: الزر الكامل العرض الأخير (الحالة الأكثر شيوعاً)، أو صف
+   زري حفظ/إلغاء الأخير (flex gap-2)، أيّهما كان آخر عنصر فعلي داخل النافذة. */
+.card button.btn-p.w-full:last-child,
+.card > div.flex.gap-2:last-child,
+.card > div.flex.gap-2.mt-3:last-child,
+.card > div.flex.gap-2.mt-4:last-child,
+.card div.space-y-3 > div.flex.gap-2:last-child {
+  position: sticky;
+  bottom: 0;
+  background: #fff;
+  padding-top: .6rem;
+  margin-top: .25rem;
+  z-index: 1;
+}
+.dark .card button.btn-p.w-full:last-child,
+.dark .card > div.flex.gap-2:last-child,
+.dark .card > div.flex.gap-2.mt-3:last-child,
+.dark .card > div.flex.gap-2.mt-4:last-child,
+.dark .card div.space-y-3 > div.flex.gap-2:last-child {
+  background: #0d1a33;
+}
+
+/* الجزء ب (مؤشرات لوحة القيادة): وميض أحمر موحَّد لحالتي التجاوز الحقيقيتين — نسبة استهلاك
+   ميزانية فوق 100%، أو تخصيص اعتمادات يتجاوز الإيرادات المحصَّلة/السقف اليدوي. دورة 0.9 ثانية
+   (أقل من 3 وميضات في الثانية)، وتتحول تلقائياً إلى حمراء ثابتة بإطار واضح دون أي وميض عند تفعيل
+   المستخدم لتفضيل تقليل الحركة — نفس مبدأ notifBellPulse أعلاه، مطبَّق هنا على الأشرطة والدوائر. */
+@keyframes budgetOverrunBlink {
+  0%, 100% { background-color: #dc2626; }
+  50% { background-color: #fca5a5; }
+}
+.budget-overrun-blink { animation: budgetOverrunBlink .9s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .budget-overrun-blink { animation: none !important; background-color: #dc2626 !important; border: 2px solid #fca5a5; }
+}
+/* نفس الوميض لكن لعنصر SVG (stroke بدل background-color) — تستعمله الدائرة (ProgressDonut) تحديداً. */
+@keyframes budgetOverrunBlinkStroke {
+  0%, 100% { stroke: #dc2626; }
+  50% { stroke: #fca5a5; }
+}
+.budget-overrun-blink-stroke { animation: budgetOverrunBlinkStroke .9s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .budget-overrun-blink-stroke { animation: none !important; stroke: #dc2626 !important; }
+}
