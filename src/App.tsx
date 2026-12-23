@@ -728,7 +728,7 @@ function InstitutionPicker({ institutions, err, onSelect, onRefresh, theme }: an
             {isFirstEverOpen && <p className="text-[13px] font-bold text-green-800">الخطوة 1: بيانات المؤسسة — ستُفتح أول سنة مالية لها تلقائياً فور الإنشاء، مع تصنيف افتراضي جاهز للأبواب والمواد (بلا أي مبالغ، تظهر «—» حتى تُدخلها بنفسك).</p>}
             <div className="grid sm:grid-cols-2 gap-2">
               <div className="sm:col-span-2"><label className="lbl">الاسم الرسمي *</label><input className="inp" value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} placeholder="مثال: ثانوية ..." autoFocus /></div>
-              <div><label className="lbl">نوع المؤسسة</label><select className="inp" value={form.type} onChange={e => setForm({ ...form, type: e.target.value })}><option value="ثانوية">ثانوية</option><option value="متوسطة">متوسطة</option><option value="أخرى">أخرى</option></select></div>
+              <div><label className="lbl">نوع المؤسسة</label><select className="inp" value={form.type} onChange={e => setForm({ ...form, type: e.target.value })}><option value="ثانوية">ثانوية</option><option value="متوسطة">متوسطة</option></select></div>
               <div><label className="lbl">رمز المؤسسة</label><input className="inp" value={form.code} onChange={e => setForm({ ...form, code: e.target.value })} placeholder="مثال: 16A001" /></div>
               <div><label className="lbl">الولاية</label><input className="inp" value={form.wilaya} onChange={e => setForm({ ...form, wilaya: e.target.value })} /></div>
               <div><label className="lbl">البلدية</label><input className="inp" value={form.commune} onChange={e => setForm({ ...form, commune: e.target.value })} /></div>
