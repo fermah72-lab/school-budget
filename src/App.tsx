@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import * as XLSX from 'xlsx';
-import {
+import { LegalInfoButton } from './components/LegalInfoButton';
   LayoutDashboard, TrendingUp, TrendingDown, ArrowLeftRight, FolderTree, CalendarRange, FileBarChart,
   History, DatabaseBackup, Users, Settings, LogOut, Plus, Pencil, Ban, Trash2, Search, Printer,
   FileSpreadsheet, X, Check, AlertTriangle, Download, Upload, Landmark, User, WifiOff, Eye, EyeOff,
