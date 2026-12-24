@@ -12,9 +12,10 @@ import * as localDb from './lib/localDb';
 import { toCentimes, fromCentimes, fmtDZD as rawFmtDZD, todayStr, fmtDateTime, ltrCode } from './lib/money';
 function fmtDZD(centimes: number): string {
   const s = rawFmtDZD(centimes);
-  // إزالة "دج" من البداية أو النهاية وإعادة وضعها يسار الرقم في اتجاه RTL: الرقم يميناً ثم "دج" يساراً
+  // إزالة "دج" من البداية أو النهاية، ثم لف النتيجة بـ Right-to-Left Isolate (⁧...⁩)
+  // حتى يظهر الرقم على اليمين و"دج" على اليسار دائماً حتى داخل العناصر ذات الفئة .num
   const clean = s.replace(/دج/g, '').trim();
-  return `${clean} دج`;
+  return `\u2067\u2066${clean}\u2069 دج\u2069`;
 }
 import { formatAmountInput, handleAmountInputChange } from './lib/amountInput';
 import { computeItemStats, sumStats, sortItemsOfficialOrder, sortChaptersOfficialOrder, computeDistributionSummary } from './lib/calc';
@@ -980,18 +981,10 @@ function Shell({ theme, institutionId, institutions, activeInstitution, onSwitch
               بين وظيفتين مختلفتين في نفس العنصر. وسط: اسم المؤسسة يتوسّط الشريط تماماً (عمود مرآة
               فارغ على اليمين بنفس عرض عمود الأزرار على اليسار يضمن التوسيط الهندسي الدقيق)، بخط
               كبير بارز يمتد على سطرين دون اقتطاع ودون تداخل مع أي زر. */}
-          <div className="flex items-start gap-2">
-            {/* زر فتح القائمة الجانبية (الهاتف فقط): انتقل إلى هذا العمود — كان سابقاً فارغاً
-                (مجرد عمود مرآة لتوسيط اسم المؤسسة بصرياً مقابل عمود أزرار اليسار). lg:hidden على
-                الزر نفسه (لا على العمود) يجعله يختفي تماماً على الحاسوب، فيعود العمود عندها فارغاً
-                تلقائياً كما كان — نفس وظيفة التوسيط محفوظة بلا أي تغيير على الحاسوب. */}
-            <div className="w-9 sm:w-10 shrink-0 flex justify-center">
-              <button type="button" className="btn-s lg:hidden !px-2.5" aria-label="فتح القائمة الجانبية" onClick={() => setMenuOpen(true)}><Menu size={20} /></button>
-            </div>
-            <div className="flex-1 min-w-0 text-center px-1">
-              <h1 className="font-head font-black text-lg sm:text-2xl leading-snug break-words whitespace-normal">{activeInstitution?.name || 'ميزانية التسيير'}</h1>
-            </div>
-            <div className="shrink-0 flex items-center gap-1">
+          <div className="flex items-center justify-between gap-2">
+            <button type="button" className="btn-s lg:hidden !px-2.5 shrink-0" aria-label="فتح القائمة الجانبية" onClick={() => setMenuOpen(true)}><Menu size={20} /></button>
+            <div className="hidden lg:block w-9 shrink-0" />
+            <div className="shrink-0 flex items-center gap-1.5 mr-auto">
               <ThemeToggle theme={theme} iconOnly />
               <button type="button" className="btn-s !px-2" title="تحديث بيانات المؤسسة والواجهة" aria-label="تحديث" onClick={refresh}><RefreshCw size={16} /></button>
               {/* أيقونة إشعارات دائرية صغيرة أسفل زر التحديث مباشرة: عدد كل النفقات الفعّالة
@@ -1010,6 +1003,9 @@ function Shell({ theme, institutionId, institutions, activeInstitution, onSwitch
                 <span className="font-head font-black text-[13px] num leading-none">{incompletePaymentOrders.length}</span>
               </button>
             </div>
+          </div>
+          <div className="text-center px-1 py-0.5">
+            <h1 className="font-head font-black text-[17px] sm:text-2xl leading-snug break-words whitespace-normal">{activeInstitution?.name || 'ميزانية التسيير'}</h1>
           </div>
           {/* الصف الثاني: عنوان القسم الحالي (نمط موحَّد لكل الأقسام)، وفي لوحة القيادة تحديداً زر
               «نفقة سريعة» (الوحيد في كامل التطبيق) بجانب العنوان مباشرة بدل الزر العريض السابق تحت
@@ -1322,7 +1318,7 @@ function WideMetricCard({ title, icon: Icon, tone, primary, primaryLabel, cells,
         </div>
         <ChevronDown size={20} className="shrink-0 text-gray-400 -rotate-90" />
       </div>
-      <p className="font-head font-black text-2xl sm:text-3xl num text-center text-[#0f2a5c] dark:text-[#7dd3fc] px-4 -mt-1 pb-2" dir="rtl">{primary}</p>
+      <p className="font-head font-black text-2xl sm:text-3xl num text-center text-[#0f2a5c] dark:text-[#7dd3fc] px-4 -mt-1 pb-2" style={{ direction: 'rtl' }}>{primary}</p>
       {cells && cells.length > 0 && (
         <div className="grid gap-2 px-4 pb-3" style={{ gridTemplateColumns: `repeat(${Math.min(cells.length, 2)}, minmax(0,1fr))` }}>
           {cells.map((c: any, i: number) => (
@@ -1407,10 +1403,10 @@ function Dashboard({ ctx, go }: any) {
           <div className="flex-1 min-w-0">
             <p className="font-head font-extrabold text-[15px] sm:text-[16px]">نسبة استهلاك الميزانية</p>
             <p className="text-[12.5px] text-gray-500 dark:text-gray-400 mt-0.5">
-              المدفوع فعلياً: <b className="num text-[#0f2a5c] dark:text-[#7dd3fc]">{fmtDZD(actualPaid)}</b>
+              المدفوع فعلياً: <b className="num text-[#0f2a5c] dark:text-[#7dd3fc]" style={{ direction: 'rtl' }}>{fmtDZD(actualPaid)}</b>
             </p>
             <p className="text-[12.5px] text-gray-500 dark:text-gray-400">
-              المتبقي: <b className={`num ${availableBalance < 0 ? 'text-red-600' : 'text-emerald-700 dark:text-emerald-400'}`}>{fmtDZD(availableBalance)}</b>
+              المتبقي: <b className={`num ${availableBalance < 0 ? 'text-red-600' : 'text-emerald-700 dark:text-emerald-400'}`} style={{ direction: 'rtl' }}>{fmtDZD(availableBalance)}</b>
             </p>
             {isConsumptionOverrun(expConsumptionPct) && (
               <p className="text-[12px] font-bold text-red-600 mt-1 flex items-center gap-1"><AlertTriangle size={13} /> تجاوز الاعتماد المالي المتاح</p>
