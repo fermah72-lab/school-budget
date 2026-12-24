@@ -155,13 +155,24 @@ export function calcCatering2026Centimes(boardersCount: number, halfBoardersCoun
          (Math.max(0, Number(halfBoardersCount) || 0) * halfBoarderRateCentimes);
 }
 
-export function checkUtilitiesShare2026(utilitiesCreditCentimes: number, totalOperatingCreditCentimes: number) {
+// فحص نسبة التكاليف الملحقة (الباب 02) بشكل إرشادي مرن:
+// يُسمح بنسبة أقل من 35% بترخيص من الوصاية متى كانت كافية لتغطية الاحتياجات الفعلية.
+export function checkUtilitiesShare2026(
+  utilitiesCreditCentimes: number,
+  totalOperatingCreditCentimes: number,
+  approvedMinPct = 35
+) {
   const sharePct = totalOperatingCreditCentimes > 0
     ? Math.round((utilitiesCreditCentimes / totalOperatingCreditCentimes) * 1000) / 10
     : 0;
+  const isBelowReference = totalOperatingCreditCentimes > 0 && sharePct < approvedMinPct;
   return {
     sharePct,
-    minRequiredPct: 35,
-    isCompliant: totalOperatingCreditCentimes === 0 || sharePct >= 35,
+    referencePct: approvedMinPct,
+    isCompliant: true, // غير حاجب للعمل: يُسمح بنسبة أقل بترخيص الوصاية
+    needsAuthorityApproval: isBelowReference,
+    note: isBelowReference
+      ? `النسبة الحالية (${sharePct}%) أقل من النسبة المرجعية (${approvedMinPct}%) — تأكد من توفر ترخيص الوصاية وكفايتها لتغطية الاحتياجات الفعلية.`
+      : `النسبة الحالية (${sharePct}%) مطابقة للنسبة المرجعية أو تفوقها.`,
   };
 }
