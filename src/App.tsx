@@ -9,7 +9,13 @@ import {
   RefreshCw, Receipt, MoreVertical, Lock, Unlock, Sparkles
 } from 'lucide-react';
 import * as localDb from './lib/localDb';
-import { toCentimes, fromCentimes, fmtDZD, todayStr, fmtDateTime, ltrCode } from './lib/money';
+import { toCentimes, fromCentimes, fmtDZD as rawFmtDZD, todayStr, fmtDateTime, ltrCode } from './lib/money';
+function fmtDZD(centimes: number): string {
+  const s = rawFmtDZD(centimes);
+  // إزالة "دج" من البداية أو النهاية وإعادة وضعها يسار الرقم في اتجاه RTL: الرقم يميناً ثم "دج" يساراً
+  const clean = s.replace(/دج/g, '').trim();
+  return `${clean} دج`;
+}
 import { formatAmountInput, handleAmountInputChange } from './lib/amountInput';
 import { computeItemStats, sumStats, sortItemsOfficialOrder, sortChaptersOfficialOrder, computeDistributionSummary } from './lib/calc';
 import { consumptionColor, isConsumptionOverrun, allocationColor, BUDGET_OVERRUN_BLINK_CLASS } from './lib/budgetColors';
@@ -965,7 +971,7 @@ function Shell({ theme, institutionId, institutions, activeInstitution, onSwitch
       </nav>
 
       <main className="flex-1 min-w-0 p-3 sm:p-5 pb-24 lg:pb-5">
-        <header className="no-print card p-3 mb-4 space-y-2">
+        <header className="no-print card p-2.5 mb-3 space-y-1.5">
           {/* الصف العلوي: توزيع دقيق —
               يسار (أعلى): زر الوضع الليلي/النهاري، وتحته مباشرة (عمودياً وليس بجواره) زر التحديث
               بأيقونة سهم دائري واحد؛ وظيفته تحديث بيانات المؤسسة/الواجهة فقط دون أي تغيير للحساب
@@ -985,9 +991,9 @@ function Shell({ theme, institutionId, institutions, activeInstitution, onSwitch
             <div className="flex-1 min-w-0 text-center px-1">
               <h1 className="font-head font-black text-lg sm:text-2xl leading-snug break-words whitespace-normal">{activeInstitution?.name || 'ميزانية التسيير'}</h1>
             </div>
-            <div className="w-9 sm:w-10 shrink-0 flex flex-col items-center gap-1.5">
+            <div className="shrink-0 flex items-center gap-1">
               <ThemeToggle theme={theme} iconOnly />
-              <button type="button" className="btn-s !px-2.5" title="تحديث بيانات المؤسسة والواجهة" aria-label="تحديث" onClick={refresh}><RefreshCw size={18} /></button>
+              <button type="button" className="btn-s !px-2" title="تحديث بيانات المؤسسة والواجهة" aria-label="تحديث" onClick={refresh}><RefreshCw size={16} /></button>
               {/* أيقونة إشعارات دائرية صغيرة أسفل زر التحديث مباشرة: عدد كل النفقات الفعّالة
                   الناقصة رقم حوالة الدفع (سريعة وعادية معاً — incompletePaymentOrders بدل
                   incompleteQuickPaymentOrders المقتصرة على السريعة فقط)، مرتبطة حصراً بالمؤسسة
@@ -998,7 +1004,7 @@ function Shell({ theme, institutionId, institutions, activeInstitution, onSwitch
                   استكمال رقم حوالة الدفع» (بلا نظام إشعارات موازٍ)، مرتبطة حصراً بالمؤسسة والسنة
                   الماليتين النشطتين عبر نفس مصدر incompletePaymentOrders/expensePaymentTracking الموحَّد. */}
               <button type="button" onClick={() => setNotifOpen(true)}
-                className={`relative z-10 w-9 h-9 rounded-full text-white grid place-items-center shrink-0 ${incompletePaymentOrders.length > 0 ? 'bg-red-600 notif-bell-pulse' : 'bg-gray-400 dark:bg-[#2a3a5c]'}`}
+                className={`relative z-10 w-8 h-8 rounded-full text-white grid place-items-center shrink-0 ${incompletePaymentOrders.length > 0 ? 'bg-red-600 notif-bell-pulse' : 'bg-gray-400 dark:bg-[#2a3a5c]'}`}
                 title={incompletePaymentOrders.length > 0 ? `${incompletePaymentOrders.length} عملية بانتظار استكمال رقم حوالة الدفع` : 'لا توجد عمليات بانتظار استكمال رقم حوالة الدفع'}
                 aria-label="إشعارات: عمليات بانتظار استكمال رقم حوالة الدفع">
                 <span className="font-head font-black text-[13px] num leading-none">{incompletePaymentOrders.length}</span>
@@ -1262,7 +1268,7 @@ function DashboardSummaryCard({ title, icon: Icon, isRevenue, primaryLabel, prim
   const color = gradientColor(goodnessPct);
   return (
     <button type="button" onClick={onClick} className="w-full text-right rounded-2xl border border-[#cfdcf2] dark:border-[#24375c] overflow-hidden hover:shadow-md transition-shadow bg-white dark:bg-[#0d1a33]">
-      <div className="flex items-center gap-3 p-4">
+      <div className="flex items-center gap-3 p-3">
         <div className={`w-14 h-14 rounded-2xl grid place-items-center shrink-0 text-white ${isRevenue ? 'bg-[#0ea5e9]' : 'bg-[#10275a]'}`}><Icon size={28} /></div>
         <div className="flex-1 min-w-0">
           <p className="font-head font-extrabold text-[18px]">{title}</p>
@@ -1316,7 +1322,7 @@ function WideMetricCard({ title, icon: Icon, tone, primary, primaryLabel, cells,
         </div>
         <ChevronDown size={20} className="shrink-0 text-gray-400 -rotate-90" />
       </div>
-      <p className="font-head font-black text-2xl sm:text-3xl num text-[#0f2a5c] dark:text-[#7dd3fc] px-4 -mt-1 pb-2">{primary}</p>
+      <p className="font-head font-black text-2xl sm:text-3xl num text-center text-[#0f2a5c] dark:text-[#7dd3fc] px-4 -mt-1 pb-2" dir="rtl">{primary}</p>
       {cells && cells.length > 0 && (
         <div className="grid gap-2 px-4 pb-3" style={{ gridTemplateColumns: `repeat(${Math.min(cells.length, 2)}, minmax(0,1fr))` }}>
           {cells.map((c: any, i: number) => (
