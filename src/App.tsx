@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import * as XLSX from 'xlsx';
 import { LegalInfoButton } from './components/LegalInfoButton';
+import {
   LayoutDashboard, TrendingUp, TrendingDown, ArrowLeftRight, FolderTree, CalendarRange, FileBarChart,
   History, DatabaseBackup, Users, Settings, LogOut, Plus, Pencil, Ban, Trash2, Search, Printer,
   FileSpreadsheet, X, Check, AlertTriangle, Download, Upload, Landmark, User, WifiOff, Eye, EyeOff,
@@ -2360,8 +2361,6 @@ function Transfers({ ctx }: any) {
   </div>;
 }
 
-function Classification({ ctx }: any) {
-  const [tab, setTab] = useState<'revenue' | 'expense'>('expense');
   const [chForm, setChForm] = useState<any>(null); const [itForm, setItForm] = useState<any>(null); const [err, setErr] = useState(''); const [busy, setBusy] = useState(false);
   const chapters = ctx.chapters.filter((c: any) => c.budget_type === tab);
   const fileRef = useRef<any>(null);
