@@ -2423,6 +2423,66 @@ function Classification({ ctx }: any) {
             <button className="btn-s !px-2 text-[12px]" onClick={() => { setErr(''); setItForm({ chapter_id: c.id, code: '', title: '', initial: '', sort_order: its.length + 1 }); }}><Plus size={14} /> مادة</button>
             <RowActionMenu ariaLabel="خيارات الباب" items={[
               { key: 'edit', label: 'تعديل', icon: Pencil, onClick: () => setChForm({ ...c }) },
+function Classification({ ctx }: any) {
+  const [tab, setTab] = useState<'revenue' | 'expense'>('expense');
+  const [chForm, setChForm] = useState<any>(null); const [itForm, setItForm] = useState<any>(null); const [err, setErr] = useState(''); const [busy, setBusy] = useState(false);
+  const chapters = ctx.chapters.filter((c: any) => c.budget_type === tab);
+  const fileRef = useRef<any>(null);
+  const act = async (fn: () => Promise<any>, msg: string) => { setBusy(true); setErr(''); try { await fn(); ctx.notify(msg); setChForm(null); setItForm(null); await ctx.refresh(); } catch (e: any) { setErr(e.message); } finally { setBusy(false); } };
+  const downloadTemplate = () => {
+    const ws = XLSX.utils.aoa_to_sheet([['النوع (revenue/expense)', 'رقم الباب', 'تسمية الباب', 'رقم المادة', 'تسمية المادة', 'الاعتماد الأصلي (دج)'], ['expense', '01', 'مثال: تسمية بابكم الرسمية', '01-01', 'مثال: تسمية المادة الرسمية', 100000]]);
+    const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'التصنيف'); XLSX.writeFile(wb, 'قالب-التصنيف.xlsx');
+  };
+  const importExcel = async (f: File) => {
+    setBusy(true); setErr('');
+    try {
+      const buf = await f.arrayBuffer(); const wb = XLSX.read(buf); const rows: any[] = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1 });
+      const data = rows.slice(1).filter((r: any) => r && (r[1] || r[3]));
+      if (!data.length) throw new Error('الملف فارغ أو لا يطابق القالب');
+      let chCreated = 0, itCreated = 0;
+      const chapterCache = new Map<string, number>();
+      const fresh = await api('/api/state');
+      for (const c of fresh.chapters.filter((c: any) => c.fiscal_year_id === ctx.year.id)) chapterCache.set(`${c.budget_type}|${c.code}`, c.id);
+      for (const r of data) {
+        const type = String(r[0] || tab).trim() === 'revenue' ? 'revenue' : 'expense';
+        const chCode = String(r[1] || '').trim(); const chTitle = String(r[2] || '').trim(); const itCode = String(r[3] || '').trim(); const itTitle = String(r[4] || '').trim(); const credit = toCentimes(String(r[5] ?? '0'));
+        if (!chCode) continue;
+        let chId = chapterCache.get(`${type}|${chCode}`);
+        if (!chId) { const nc = await api('/api/chapters', { method: 'POST', body: JSON.stringify({ fiscal_year_id: ctx.year.id, budget_type: type, code: chCode, title: chTitle || chCode, sort_order: parseInt(chCode) || 99 }) }); chId = nc.id; chapterCache.set(`${type}|${chCode}`, chId!); chCreated++; }
+        if (itCode && itTitle) { await api('/api/items', { method: 'POST', body: JSON.stringify({ chapter_id: chId, code: itCode, title: itTitle, initial_credit_centimes: credit, sort_order: itCreated + 1 }) }); itCreated++; }
+      }
+      ctx.notify(`اكتمل الاستيراد: ${chCreated} باباً جديداً و${itCreated} مادة`); await ctx.refresh();
+    } catch (e: any) { setErr('فشل الاستيراد: ' + e.message); } finally { setBusy(false); }
+  };
+  return <div className="space-y-3">
+    <div className="card p-3 flex flex-wrap gap-2 items-center no-print">
+      <div className="flex flex-wrap bg-gray-100 rounded-xl p-1 max-w-full">
+        <button className={`px-4 py-2 rounded-lg font-bold ${tab === 'revenue' ? 'bg-green-800 text-white' : ''}`} onClick={() => setTab('revenue')}>تصنيف الإيرادات ({ctx.chapters.filter((c: any) => c.budget_type === 'revenue').length} باباً)</button>
+        <button className={`px-4 py-2 rounded-lg font-bold ${tab === 'expense' ? 'bg-green-800 text-white' : ''}`} onClick={() => setTab('expense')}>تصنيف النفقات ({ctx.chapters.filter((c: any) => c.budget_type === 'expense').length} باباً)</button>
+      </div>
+      <span className="text-[12px] text-gray-500">أعداد وتسميات افتراضية وقابلة للتغيير دوماً دون المساس بالعمليات المالية المسجلة.</span>
+      {ctx.canWrite && <div className="flex gap-2 ml-auto flex-wrap">
+        <input ref={fileRef} type="file" className="hidden" accept=".xlsx,.xls" onChange={e => e.target.files?.[0] && importExcel(e.target.files[0])} />
+        <button className="btn-s" onClick={downloadTemplate}><FileSpreadsheet size={15} className="inline" /> قالب Excel</button>
+        <button className="btn-s" disabled={busy} onClick={() => fileRef.current?.click()}><Upload size={15} className="inline" /> استيراد تصنيف Excel</button>
+        <button className="btn-p" onClick={() => { setErr(''); setChForm({ code: '', title: '', sort_order: chapters.length + 1 }); }}><Plus size={15} className="inline" /> باب جديد</button>
+      </div>}
+    </div>
+    <div className="bg-green-50 border border-green-200 rounded-xl p-2.5 text-[12px] no-print">المرجع المعتمد لتسميات هذا التصنيف: مدونة 2019 والمنشور الوزاري رقم 13/2026 المؤرخ في 15 فبراير 2026. اضغط على أيقونة المعلومات <b>ⓘ</b> بجانب أي باب أو مادة للاطلاع على السند القانوني والضوابط المالية.</div>
+    {err && <p className="text-red-600 font-bold text-sm">{err}</p>}
+    {chapters.map((c: any) => {
+      const its = ctx.items.filter((i: any) => i.chapter_id === c.id);
+      const s = sumStats(its.map((i: any) => ctx.statsByItem.get(i.id)));
+      const chapterCreditDisplay = tab === 'revenue' ? s.finalCredit : s.governingCredit;
+      const chapterRemainingDisplay = tab === 'revenue' ? s.remainingToCollect : s.governingRemaining;
+      return <div key={c.id} className={`card p-4 ${c.is_active ? '' : 'opacity-60'}`}>
+        <div className="flex flex-wrap items-center gap-2 mb-2">
+          <h3 className="font-head font-extrabold inline-flex items-center flex-wrap gap-1">الباب {ltrCode(c.code)} — {c.title}{!c.is_active && ' (معطّل)'}<LegalInfoButton code={c.code} budgetType={tab} title={c.title} /></h3>
+          <span className="text-[12px] text-gray-500">مجموع الاعتمادات النهائية <b className="num">{fmtDZD(chapterCreditDisplay)}</b> • الرصيد المتاح <b className="num">{fmtDZD(chapterRemainingDisplay)}</b></span>
+          {ctx.canWrite && <div className="flex items-center gap-1 ml-auto no-print">
+            <button className="btn-s !px-2 text-[12px]" onClick={() => { setErr(''); setItForm({ chapter_id: c.id, code: '', title: '', initial: '', sort_order: its.length + 1 }); }}><Plus size={14} /> مادة</button>
+            <RowActionMenu ariaLabel="خيارات الباب" items={[
+              { key: 'edit', label: 'تعديل', icon: Pencil, onClick: () => setChForm({ ...c }) },
               { key: 'toggle', label: c.is_active ? 'تعطيل' : 'تفعيل', icon: c.is_active ? Ban : Check, onClick: () => act(() => api('/api/chapters', { method: 'PUT', body: JSON.stringify({ id: c.id, is_active: !c.is_active, reason: c.is_active ? 'تعطيل باب' : 'إعادة تفعيل باب' }) }), c.is_active ? 'عُطّل الباب' : 'فُعّل الباب') },
               { key: 'delete', label: 'حذف', icon: Trash2, danger: true, onClick: () => confirm('حذف نهائي للباب؟ لن يُسمح إن ارتبطت به عمليات مالية.') && act(() => api('/api/chapters', { method: 'DELETE', body: JSON.stringify({ id: c.id }) }), 'حُذف الباب') },
             ]} />
@@ -2430,15 +2490,11 @@ function Classification({ ctx }: any) {
         </div>
         <div className="overflow-x-auto"><table className="w-full text-[12.5px]"><thead><tr><th>المادة</th><th>أصلي</th><th>وارد</th><th>صادر</th><th>نهائي</th><th>{tab === 'revenue' ? 'محصّل' : 'مستهلك (ملتزم)'}</th><th>متبقي</th><th>استهلاك</th><th className="no-print">إجراءات</th></tr></thead><tbody>
           {its.map((i: any) => { const st = ctx.statsByItem.get(i.id);
-            // تصحيح عرض لمواد النفقات فقط (tab==='expense'): الاعتماد الحاكم الفعلي governingCredit
-            // (المخصَّص إن وُجد تخصيص، وإلا الاعتماد الخام كما كان)، ورصيده المتبقي governingRemaining،
-            // ونسبة استهلاكه governingPct — بدل finalCredit/remaining/consumptionPct. تبويب
-            // الإيرادات يبقى تماماً كما كان دون أي تغيير.
             const itemCreditDisplay = tab === 'revenue' ? st.finalCredit : st.governingCredit;
             const itemRemainingDisplay = tab === 'revenue' ? st.remainingToCollect : st.governingRemaining;
             const itemPctDisplay = tab === 'revenue' ? st.consumptionPct : st.governingPct;
             return <tr key={i.id} className={i.is_active ? '' : 'opacity-50'}>
-            <td className="font-bold">{ltrCode(i.code)} — {i.title}{!i.is_active && ' (معطّلة)'}</td>
+            <td className="font-bold"><span className="inline-flex items-center flex-wrap gap-1">{ltrCode(i.code)} — {i.title}{!i.is_active && ' (معطّلة)'}<LegalInfoButton code={i.code} budgetType={tab} title={i.title} /></span></td>
             <td className="num">{fmtDZD(st.initial)}</td><td className="num text-green-700">{fmtDZD(st.transferIn)}</td><td className="num text-red-600">{fmtDZD(st.transferOut)}</td><td className="num font-bold">{fmtDZD(itemCreditDisplay)}</td>
             <td className="num">{fmtDZD(tab === 'revenue' ? st.collected : st.committed)}</td><td className={`num font-bold ${itemRemainingDisplay < 0 ? 'text-red-600' : ''}`}>{fmtDZD(itemRemainingDisplay)}</td><td>{itemPctDisplay}%</td>
             <td className="no-print">{ctx.canWrite && <RowActionMenu ariaLabel="خيارات المادة" items={[
@@ -2473,7 +2529,6 @@ function Classification({ ctx }: any) {
       </div></Modal>}
   </div>;
 }
-
 // كل تسمية ومبلغها المرتبط يُعرضان معاً كوحدة واحدة في سطر مستقل خاص بهما (لا تداخل ولا تقسيم
 // للتسمية بين طرفي السطر)، مع مؤشر نسبة التوزيع البصري كعنصر مستقل أسفلها — يعمل بشكل متّسق
 // على اتجاه RTL وعلى عرض الهاتف دون اقتطاع أو تشابك النصوص.
