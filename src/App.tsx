@@ -2360,9 +2360,6 @@ function Transfers({ ctx }: any) {
     {cancelId && <ReasonModal title="إلغاء تحويل بقيد عكسي موثّق" onClose={() => setCancelId(null)} onConfirm={async (reason: string) => { await api('/api/transfers', { method: 'PUT', body: JSON.stringify({ id: cancelId, action: 'cancel', reason }) }); ctx.notify('أُلغي التحويل بقيد عكسي'); await ctx.refresh(); }} />}
   </div>;
 }
-
-            <RowActionMenu ariaLabel="خيارات الباب" items={[
-              { key: 'edit', label: 'تعديل', icon: Pencil, onClick: () => setChForm({ ...c }) },
 function Classification({ ctx }: any) {
   const [tab, setTab] = useState<'revenue' | 'expense'>('expense');
   const [chForm, setChForm] = useState<any>(null); const [itForm, setItForm] = useState<any>(null); const [err, setErr] = useState(''); const [busy, setBusy] = useState(false);
