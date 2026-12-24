@@ -778,6 +778,7 @@ function Shell({ theme, institutionId, institutions, activeInstitution, onSwitch
   // «نفقة سريعة»: نافذة عامة يمكن فتحها من أي مكان في التطبيق (زر الشريط العلوي أو زر لوحة
   // القيادة)، عبر ctx.openQuickExpense — تستعمل نفس /api/expenses وقواعد التحقق المعتمدة.
   const [quickExpenseOpen, setQuickExpenseOpen] = useState(false);
+  const [revenueModalSignal, setRevenueModalSignal] = useState(0);
 
   // ملاحظة تدقيق استقلال المؤسستين: Shell يُستدعى دائماً بـ key={institutionId} من InstitutionGate
   // (انظر أسفل الملف) — هذا يفرض على React تفكيك المكوّن بالكامل وإعادة تركيبه من جديد عند أي
@@ -1029,6 +1030,12 @@ function Shell({ theme, institutionId, institutions, activeInstitution, onSwitch
                 <QuickExpenseIcon size={16} /> <span className="whitespace-nowrap">نفقة سريعة</span>
               </button>
             )}
+            {section === 'revenues' && canWrite && (
+              <button type="button" onClick={() => setRevenueModalSignal(n => n + 1)} title="تسجيل عملية" aria-label="تسجيل عملية"
+                className="flex items-center gap-1.5 shrink-0 h-10 rounded-xl border-2 border-dashed border-[#0ea5e9] bg-[#eaf7ff] dark:bg-[#0c2338] text-[#0369a1] dark:text-[#7dd3fc] font-head font-extrabold text-[13px] sm:text-[14px] px-3 hover:bg-[#d9f0fd] dark:hover:bg-[#123049] transition-colors">
+                <Plus size={16} /> <span className="whitespace-nowrap">تسجيل عملية</span>
+              </button>
+            )}
             {offline && <span className="flex items-center gap-1 bg-amber-100 text-amber-800 text-xs font-bold rounded-lg px-2 py-1"><WifiOff size={14} />دون اتصال — البيانات المعروضة من الحفظ المحلي</span>}
             {!canWrite && <span className="flex items-center gap-1 bg-gray-100 text-xs font-bold rounded-lg px-2 py-1"><Eye size={14} />اطلاع فقط</span>}
           </div>
@@ -1045,7 +1052,7 @@ function Shell({ theme, institutionId, institutions, activeInstitution, onSwitch
           <div className="card p-8 text-center"><p className="font-bold mb-3">لا توجد سنة مالية بعد. أنشئ سنة مالية للبدء.</p>{canWrite && <button className="btn-p" onClick={() => setSection('years')}>الانتقال إلى السنوات المالية</button>}</div>
         ) : <>
           {section === 'dashboard' && <Dashboard ctx={ctx} go={setSection} />}
-          {section === 'revenues' && <Revenues ctx={ctx} />}
+          {section === 'revenues' && <Revenues ctx={ctx} openModalSignal={revenueModalSignal} />}
           {section === 'expenses' && <Expenses ctx={ctx} />}
           {section === 'transfers' && <Transfers ctx={ctx} />}
           {section === 'classification' && <Classification ctx={ctx} />}
@@ -1633,7 +1640,7 @@ function ItemSelect({ ctx, budgetType, value, onChange, label, useGoverningBalan
   </select></div>;
 }
 
-function Revenues({ ctx }: any) {
+function Revenues({ ctx, openModalSignal }: any) {
   const [q, setQ] = useState(''); const [typeF, setTypeF] = useState(''); const [from, setFrom] = useState(''); const [to, setTo] = useState('');
   const [form, setForm] = useState<any>(null); const [cancelId, setCancelId] = useState<any>(null); const [err, setErr] = useState(''); const [busy, setBusy] = useState(false);
   const [unifyForm, setUnifyForm] = useState<any>(null); const [unifyErr, setUnifyErr] = useState(''); const [unifyBusy, setUnifyBusy] = useState(false);
@@ -1656,6 +1663,13 @@ function Revenues({ ctx }: any) {
     return true;
   });
   const openNew = () => { setErr(''); setForm({ item_id: '', operation_type: 'collection', amount: '', operation_date: unified ? unified.unified_date : todayStr(), reference: '', notes: '', reason: '', overrideUnified: false }); };
+  useEffect(() => {
+    if (openModalSignal && ctx.canWrite) {
+      setErr('');
+      setForm({ item_id: '', operation_type: 'collection', amount: '', operation_date: unified ? unified.unified_date : todayStr(), reference: '', notes: '', reason: '', overrideUnified: false });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openModalSignal]);
   const openEdit = (r: any) => { setErr(''); setForm({ ...r, amount: formatAmountInput(fromCentimes(r.amount_centimes)), reason: '', overrideUnified: false }); };
   const dateLocked = !!unified && !form?.overrideUnified;
   const save = async () => {
@@ -1797,6 +1811,17 @@ function Revenues({ ctx }: any) {
         <button className="btn-p w-full" disabled={busy || (form.overrideUnified && !form.reason)} onClick={save}>{busy ? 'جارٍ الحفظ...' : 'حفظ'}</button>
       </div></Modal>}
     {cancelId && <ReasonModal title="إلغاء عملية إيراد (تُحفظ في الأرشيف، دون حذف)" onClose={() => setCancelId(null)} onConfirm={async (reason: string) => { await api('/api/revenues', { method: 'PUT', body: JSON.stringify({ id: cancelId, action: 'cancel', reason }) }); ctx.notify('أُلغيت العملية وحُدّثت الأرصدة'); await ctx.refresh(); }} />}
+    {ctx.canWrite && (
+      <button
+        type="button"
+        onClick={openNew}
+        title="تسجيل عملية"
+        aria-label="تسجيل عملية"
+        className="no-print fixed bottom-24 lg:bottom-6 left-4 z-30 flex items-center gap-1.5 rounded-full border-2 border-dashed border-[#0ea5e9] bg-[#eaf7ff] dark:bg-[#0c2338] text-[#0369a1] dark:text-[#7dd3fc] font-head font-extrabold text-[13px] px-4 py-3 shadow-xl hover:bg-[#d9f0fd] dark:hover:bg-[#123049] transition-colors"
+      >
+        <Plus size={17} /> <span>تسجيل عملية</span>
+      </button>
+    )}
     {unifyForm && <Modal title={unified ? 'تعديل التاريخ المحاسبي الموحّد للإيرادات' : 'تحديد تاريخ محاسبي موحّد للإيرادات'} onClose={() => setUnifyForm(null)}>
       <div className="space-y-3">
         <p className="text-[13px] text-gray-600">سيُطبّق هذا التاريخ تلقائياً على جميع عمليات الإيرادات الفعّالة لهذه السنة المالية ({ctx.revenues.filter((r: any) => r.status === 'active').length} عملية)، دون المساس بتاريخ ووقت تسجيل كل عملية.</p>
