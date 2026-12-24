@@ -1387,23 +1387,55 @@ function Dashboard({ ctx, go }: any) {
             كل التسعة مؤشرات محفوظة بالكامل، موزَّعة ضمن ثلاث بطاقات بأسلوب التصميم المرجعي القديم. */}
         <WideMetricCard
           title="الإيرادات" icon={TrendingUp} tone="sky"
-          primaryLabel="إجمالي الإيرادات" primary={fmtDZD(revTotal)}
-          cells={[{ label: 'تقديرات الإيرادات', value: fmtDZD(revEstimated) }, { label: 'الإيرادات المحصَّلة', value: fmtDZD(revCollected) }]}
-          pct={revPct} goodnessPct={revPct}
+          primaryLabel="الإيرادات المقدَّرة" primary={fmtDZD(revEstimated)}
+          cells={[{ label: 'إجمالي الإيرادات', value: fmtDZD(revTotal) }, { label: 'الإيرادات المحصَّلة', value: fmtDZD(revCollected) }]}
           onClick={() => go('revenues')}
         />
         <WideMetricCard
           title="النفقات والاعتمادات" icon={TrendingDown} tone="navy"
-          primaryLabel="إجمالي الاعتمادات المخصصة للنفقات" primary={fmtDZD(distSummary.distributionBase)}
+          primaryLabel="النفقات المدفوعة فعلياً" primary={fmtDZD(actualPaid)}
           cells={[
+            { label: 'إجمالي الاعتمادات المخصصة للنفقات', value: fmtDZD(distSummary.distributionBase) },
             { label: 'الاعتمادات الموزَّعة على الأبواب والمواد', value: fmtDZD(distSummary.expenseDistributed) },
             { label: 'الالتزامات القائمة', value: fmtDZD(outstandingCommitments), tone: outstandingCommitments > 0 ? 'warn' : undefined },
-            { label: 'النفقات المدفوعة فعلياً', value: fmtDZD(actualPaid) },
             { label: 'الرصيد المتاح', value: fmtDZD(availableBalance), tone: availableBalance < 0 ? 'danger' : undefined },
           ]}
           pct={expConsumptionPct} goodnessPct={expGoodnessPct} colorMode="consumption"
           onClick={() => go('expenses')}
         />
+        {/* الدائرة النسبية لنسبة استهلاك الميزانية */}
+        <div className="card p-4 flex items-center gap-4">
+          <div className="relative shrink-0" style={{ width: 96, height: 96 }}>
+            <svg width={96} height={96} viewBox="0 0 96 96">
+              <circle cx={48} cy={48} r={40} fill="none" stroke="currentColor" className="text-gray-200 dark:text-[#1c2d4e]" strokeWidth={10} />
+              <circle cx={48} cy={48} r={40} fill="none"
+                stroke={isConsumptionOverrun(expConsumptionPct) ? undefined : consumptionColor(expConsumptionPct)}
+                className={isConsumptionOverrun(expConsumptionPct) ? 'budget-overrun-blink-stroke' : ''}
+                strokeWidth={10}
+                strokeDasharray={2 * Math.PI * 40}
+                strokeDashoffset={(2 * Math.PI * 40) * (1 - Math.max(0, Math.min(100, expConsumptionPct)) / 100)}
+                strokeLinecap="round"
+                transform="rotate(-90 48 48)"
+                style={{ transition: 'stroke-dashoffset .3s ease' }}
+              />
+            </svg>
+            <div className="absolute inset-0 grid place-items-center">
+              <span className="font-head font-black text-lg num" style={{ color: consumptionColor(expConsumptionPct) }}>{expConsumptionPct}%</span>
+            </div>
+          </div>
+          <div className="flex-1 min-w-0">
+            <p className="font-head font-extrabold text-[15px] sm:text-[16px]">نسبة استهلاك الميزانية</p>
+            <p className="text-[12.5px] text-gray-500 dark:text-gray-400 mt-0.5">
+              المدفوع فعلياً: <b className="num text-[#0f2a5c] dark:text-[#7dd3fc]">{fmtDZD(actualPaid)}</b>
+            </p>
+            <p className="text-[12.5px] text-gray-500 dark:text-gray-400">
+              المتبقي: <b className={`num ${availableBalance < 0 ? 'text-red-600' : 'text-emerald-700 dark:text-emerald-400'}`}>{fmtDZD(availableBalance)}</b>
+            </p>
+            {isConsumptionOverrun(expConsumptionPct) && (
+              <p className="text-[12px] font-bold text-red-600 mt-1 flex items-center gap-1"><AlertTriangle size={13} /> تجاوز الاعتماد المالي المتاح</p>
+            )}
+          </div>
+        </div>
         {/* مؤشر «حوالات غير مستكملة» — بطاقة عريضة مميَّزة بلون التنبيه عند وجود عمليات، مرتبطة
             بالمؤسسة والسنة النشطتين فقط عبر ctx.incompletePaymentOrders */}
         <button type="button" onClick={() => setIncompleteOpen(true)}
