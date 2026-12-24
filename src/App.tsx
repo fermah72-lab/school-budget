@@ -2361,65 +2361,6 @@ function Transfers({ ctx }: any) {
   </div>;
 }
 
-  const [chForm, setChForm] = useState<any>(null); const [itForm, setItForm] = useState<any>(null); const [err, setErr] = useState(''); const [busy, setBusy] = useState(false);
-  const chapters = ctx.chapters.filter((c: any) => c.budget_type === tab);
-  const fileRef = useRef<any>(null);
-  const act = async (fn: () => Promise<any>, msg: string) => { setBusy(true); setErr(''); try { await fn(); ctx.notify(msg); setChForm(null); setItForm(null); await ctx.refresh(); } catch (e: any) { setErr(e.message); } finally { setBusy(false); } };
-  const downloadTemplate = () => {
-    const ws = XLSX.utils.aoa_to_sheet([['النوع (revenue/expense)', 'رقم الباب', 'تسمية الباب', 'رقم المادة', 'تسمية المادة', 'الاعتماد الأصلي (دج)'], ['expense', '01', 'مثال: تسمية بابكم الرسمية', '01-01', 'مثال: تسمية المادة الرسمية', 100000]]);
-    const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'التصنيف'); XLSX.writeFile(wb, 'قالب-التصنيف.xlsx');
-  };
-  const importExcel = async (f: File) => {
-    setBusy(true); setErr('');
-    try {
-      const buf = await f.arrayBuffer(); const wb = XLSX.read(buf); const rows: any[] = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1 });
-      const data = rows.slice(1).filter((r: any) => r && (r[1] || r[3]));
-      if (!data.length) throw new Error('الملف فارغ أو لا يطابق القالب');
-      let chCreated = 0, itCreated = 0;
-      const chapterCache = new Map<string, number>();
-      const fresh = await api('/api/state');
-      for (const c of fresh.chapters.filter((c: any) => c.fiscal_year_id === ctx.year.id)) chapterCache.set(`${c.budget_type}|${c.code}`, c.id);
-      for (const r of data) {
-        const type = String(r[0] || tab).trim() === 'revenue' ? 'revenue' : 'expense';
-        const chCode = String(r[1] || '').trim(); const chTitle = String(r[2] || '').trim(); const itCode = String(r[3] || '').trim(); const itTitle = String(r[4] || '').trim(); const credit = toCentimes(String(r[5] ?? '0'));
-        if (!chCode) continue;
-        let chId = chapterCache.get(`${type}|${chCode}`);
-        if (!chId) { const nc = await api('/api/chapters', { method: 'POST', body: JSON.stringify({ fiscal_year_id: ctx.year.id, budget_type: type, code: chCode, title: chTitle || chCode, sort_order: parseInt(chCode) || 99 }) }); chId = nc.id; chapterCache.set(`${type}|${chCode}`, chId!); chCreated++; }
-        if (itCode && itTitle) { await api('/api/items', { method: 'POST', body: JSON.stringify({ chapter_id: chId, code: itCode, title: itTitle, initial_credit_centimes: credit, sort_order: itCreated + 1 }) }); itCreated++; }
-      }
-      ctx.notify(`اكتمل الاستيراد: ${chCreated} باباً جديداً و${itCreated} مادة`); await ctx.refresh();
-    } catch (e: any) { setErr('فشل الاستيراد: ' + e.message); } finally { setBusy(false); }
-  };
-  return <div className="space-y-3">
-    <div className="card p-3 flex flex-wrap gap-2 items-center no-print">
-      <div className="flex flex-wrap bg-gray-100 rounded-xl p-1 max-w-full">
-        <button className={`px-4 py-2 rounded-lg font-bold ${tab === 'revenue' ? 'bg-green-800 text-white' : ''}`} onClick={() => setTab('revenue')}>تصنيف الإيرادات ({ctx.chapters.filter((c: any) => c.budget_type === 'revenue').length} باباً)</button>
-        <button className={`px-4 py-2 rounded-lg font-bold ${tab === 'expense' ? 'bg-green-800 text-white' : ''}`} onClick={() => setTab('expense')}>تصنيف النفقات ({ctx.chapters.filter((c: any) => c.budget_type === 'expense').length} باباً)</button>
-      </div>
-      <span className="text-[12px] text-gray-500">أعداد وتسميات افتراضية وقابلة للتغيير دوماً دون المساس بالعمليات المالية المسجلة.</span>
-      {ctx.canWrite && <div className="flex gap-2 ml-auto flex-wrap">
-        <input ref={fileRef} type="file" className="hidden" accept=".xlsx,.xls" onChange={e => e.target.files?.[0] && importExcel(e.target.files[0])} />
-        <button className="btn-s" onClick={downloadTemplate}><FileSpreadsheet size={15} className="inline" /> قالب Excel</button>
-        <button className="btn-s" disabled={busy} onClick={() => fileRef.current?.click()}><Upload size={15} className="inline" /> استيراد تصنيف Excel</button>
-        <button className="btn-p" onClick={() => { setErr(''); setChForm({ code: '', title: '', sort_order: chapters.length + 1 }); }}><Plus size={15} className="inline" /> باب جديد</button>
-      </div>}
-    </div>
-    <div className="bg-green-50 border border-green-200 rounded-xl p-2.5 text-[12px] no-print">المرجع المعتمد لتسميات هذا التصنيف: المنشور الوزاري 197/2019 ومدونة ميزانية التسيير (مع اعتماد تسميات منشور 29/2018 في المواد التي لم يُغيّرها منشور 197/2019، وإدراج تعديلات 2019، لا سيما المادة 05 من الباب 09 والمادة 04 من الباب 14). هذه التسميات قابلة للتعديل من هنا في أي وقت دون التأثير على العمليات المالية المسجلة.</div>
-    {err && <p className="text-red-600 font-bold text-sm">{err}</p>}
-    {chapters.map((c: any) => {
-      const its = ctx.items.filter((i: any) => i.chapter_id === c.id);
-      const s = sumStats(its.map((i: any) => ctx.statsByItem.get(i.id)));
-      // تصحيح عرض لتبويب النفقات فقط: استعمال governingCredit/governingRemaining (المخصَّص فعلياً
-      // إن وُجد تخصيص على المادة، وإلا الاعتماد الخام كما كان) بدل finalCredit/remaining — تبويب
-      // الإيرادات يبقى دون أي تغيير.
-      const chapterCreditDisplay = tab === 'revenue' ? s.finalCredit : s.governingCredit;
-      const chapterRemainingDisplay = tab === 'revenue' ? s.remainingToCollect : s.governingRemaining;
-      return <div key={c.id} className={`card p-4 ${c.is_active ? '' : 'opacity-60'}`}>
-        <div className="flex flex-wrap items-center gap-2 mb-2">
-          <h3 className="font-head font-extrabold">الباب {ltrCode(c.code)} — {c.title}{!c.is_active && ' (معطّل)'}</h3>
-          <span className="text-[12px] text-gray-500">مجموع الاعتمادات النهائية <b className="num">{fmtDZD(chapterCreditDisplay)}</b> • الرصيد المتاح <b className="num">{fmtDZD(chapterRemainingDisplay)}</b></span>
-          {ctx.canWrite && <div className="flex items-center gap-1 ml-auto no-print">
-            <button className="btn-s !px-2 text-[12px]" onClick={() => { setErr(''); setItForm({ chapter_id: c.id, code: '', title: '', initial: '', sort_order: its.length + 1 }); }}><Plus size={14} /> مادة</button>
             <RowActionMenu ariaLabel="خيارات الباب" items={[
               { key: 'edit', label: 'تعديل', icon: Pencil, onClick: () => setChForm({ ...c }) },
 function Classification({ ctx }: any) {
