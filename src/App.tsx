@@ -1205,11 +1205,11 @@ function MiniProgress({ pct }: { pct: number }) {
 
 // بطاقة فرعية لمادة واحدة داخل الباب: رقم المادة ورمزها واسمها، الاعتماد المخصَّص، المبلغ
 // المحصَّل/المصروف، الرصيد المتبقي، نسبة الإنجاز/الاستهلاك، وأزرار العمليات الخاصة بها.
-function ItemSubCard({ code, title, credit, achieved, achievedLabel, remaining, pct, statusBadge, actions }: any) {
+function ItemSubCard({ code, title, isRevenue = false, credit, achieved, achievedLabel, remaining, pct, statusBadge, actions }: any) {
   return (
     <div className="rounded-xl border border-[#dce5f5] dark:border-[#1c2d4e] bg-[#f7fafe] dark:bg-[#0f1e38] p-3 space-y-2">
       <div className="flex items-start justify-between gap-2">
-        <p className="font-bold text-[13px] leading-snug">{ltrCode(code)} — {title}</p>
+        <p className="font-bold text-[13px] leading-snug inline-flex items-center flex-wrap gap-1">{ltrCode(code)} — {title}<LegalInfoButton code={code} budgetType={isRevenue ? 'revenue' : 'expense'} title={title} /></p>
         {statusBadge}
       </div>
       <div className="grid grid-cols-3 gap-2 text-center">
@@ -1236,7 +1236,7 @@ function ChapterCard({ code, title, isRevenue, isActive = true, credit, achieved
       <button type="button" onClick={onToggle} className="w-full flex items-center gap-3 p-3 text-right bg-[#eaf1fb] dark:bg-[#142544] no-print">
         <div className={`w-10 h-10 rounded-xl grid place-items-center shrink-0 text-white ${isRevenue ? 'bg-[#0ea5e9]' : 'bg-[#10275a]'}`}><Icon size={20} /></div>
         <div className="flex-1 min-w-0">
-          <p className="font-head font-extrabold text-[14px] truncate">{ltrCode(code)} — {title}{!isActive && ' (معطّل)'}</p>
+          <p className="font-head font-extrabold text-[14px] inline-flex items-center gap-1 max-w-full"><span className="truncate">{ltrCode(code)} — {title}{!isActive && ' (معطّل)'}</span><LegalInfoButton code={code} budgetType={isRevenue ? 'revenue' : 'expense'} title={title} /></p>
           <p className="text-[12px] text-gray-500">{achievedLabel} {fmtDZD(achieved)} • المتبقي <span className={remaining < 0 ? 'text-red-600 font-bold' : ''}>{fmtDZD(remaining)}</span></p>
         </div>
         {extraHeader}
@@ -1388,23 +1388,28 @@ function Dashboard({ ctx, go }: any) {
         <WideMetricCard
           title="الإيرادات" icon={TrendingUp} tone="sky"
           primaryLabel="الإيرادات المقدَّرة" primary={fmtDZD(revEstimated)}
-          cells={[{ label: 'إجمالي الإيرادات', value: fmtDZD(revTotal) }, { label: 'الإيرادات المحصَّلة', value: fmtDZD(revCollected) }]}
           onClick={() => go('revenues')}
         />
         <WideMetricCard
           title="النفقات والاعتمادات" icon={TrendingDown} tone="navy"
           primaryLabel="النفقات المدفوعة فعلياً" primary={fmtDZD(actualPaid)}
-          cells={[
-            { label: 'إجمالي الاعتمادات المخصصة للنفقات', value: fmtDZD(distSummary.distributionBase) },
-            { label: 'الاعتمادات الموزَّعة على الأبواب والمواد', value: fmtDZD(distSummary.expenseDistributed) },
-            { label: 'الالتزامات القائمة', value: fmtDZD(outstandingCommitments), tone: outstandingCommitments > 0 ? 'warn' : undefined },
-            { label: 'الرصيد المتاح', value: fmtDZD(availableBalance), tone: availableBalance < 0 ? 'danger' : undefined },
-          ]}
           pct={expConsumptionPct} goodnessPct={expGoodnessPct} colorMode="consumption"
           onClick={() => go('expenses')}
         />
-        {/* الدائرة النسبية لنسبة استهلاك الميزانية */}
+        {/* الدائرة النسبية لنسبة استهلاك الميزانية — العنوان يميناً والدائرة يساراً */}
         <div className="card p-4 flex items-center gap-4">
+          <div className="flex-1 min-w-0">
+            <p className="font-head font-extrabold text-[15px] sm:text-[16px]">نسبة استهلاك الميزانية</p>
+            <p className="text-[12.5px] text-gray-500 dark:text-gray-400 mt-0.5">
+              المدفوع فعلياً: <b className="num text-[#0f2a5c] dark:text-[#7dd3fc]">{fmtDZD(actualPaid)}</b>
+            </p>
+            <p className="text-[12.5px] text-gray-500 dark:text-gray-400">
+              المتبقي: <b className={`num ${availableBalance < 0 ? 'text-red-600' : 'text-emerald-700 dark:text-emerald-400'}`}>{fmtDZD(availableBalance)}</b>
+            </p>
+            {isConsumptionOverrun(expConsumptionPct) && (
+              <p className="text-[12px] font-bold text-red-600 mt-1 flex items-center gap-1"><AlertTriangle size={13} /> تجاوز الاعتماد المالي المتاح</p>
+            )}
+          </div>
           <div className="relative shrink-0" style={{ width: 96, height: 96 }}>
             <svg width={96} height={96} viewBox="0 0 96 96">
               <circle cx={48} cy={48} r={40} fill="none" stroke="currentColor" className="text-gray-200 dark:text-[#1c2d4e]" strokeWidth={10} />
@@ -1422,18 +1427,6 @@ function Dashboard({ ctx, go }: any) {
             <div className="absolute inset-0 grid place-items-center">
               <span className="font-head font-black text-lg num" style={{ color: consumptionColor(expConsumptionPct) }}>{expConsumptionPct}%</span>
             </div>
-          </div>
-          <div className="flex-1 min-w-0">
-            <p className="font-head font-extrabold text-[15px] sm:text-[16px]">نسبة استهلاك الميزانية</p>
-            <p className="text-[12.5px] text-gray-500 dark:text-gray-400 mt-0.5">
-              المدفوع فعلياً: <b className="num text-[#0f2a5c] dark:text-[#7dd3fc]">{fmtDZD(actualPaid)}</b>
-            </p>
-            <p className="text-[12.5px] text-gray-500 dark:text-gray-400">
-              المتبقي: <b className={`num ${availableBalance < 0 ? 'text-red-600' : 'text-emerald-700 dark:text-emerald-400'}`}>{fmtDZD(availableBalance)}</b>
-            </p>
-            {isConsumptionOverrun(expConsumptionPct) && (
-              <p className="text-[12px] font-bold text-red-600 mt-1 flex items-center gap-1"><AlertTriangle size={13} /> تجاوز الاعتماد المالي المتاح</p>
-            )}
           </div>
         </div>
         {/* مؤشر «حوالات غير مستكملة» — بطاقة عريضة مميَّزة بلون التنبيه عند وجود عمليات، مرتبطة
@@ -1719,7 +1712,7 @@ function Revenues({ ctx }: any) {
               open={isOpen} onToggle={() => setOpenChChapters(p => ({ ...p, [c.id]: !p[c.id] }))}
               extraHeader={showChTransfers && (s.transferIn > 0 || s.transferOut > 0) ? <span className="text-[12px] font-bold hidden md:block"><span className="text-green-700">+{fromCentimes(s.transferIn)}</span> / <span className="text-red-600">-{fromCentimes(s.transferOut)}</span></span> : null}>
               {its.map((i: any) => { const st = ctx.statsByItem.get(i.id);
-                return <ItemSubCard key={i.id} code={i.code} title={i.title} credit={st.finalCredit} achieved={st.collected} achievedLabel="محصّل" remaining={st.remainingToCollect} />;
+                return <ItemSubCard key={i.id} code={i.code} title={i.title} isRevenue credit={st.finalCredit} achieved={st.collected} achievedLabel="محصّل" remaining={st.remainingToCollect} />;
               })}
               {its.length === 0 && <p className="text-center text-gray-400 text-[12.5px] py-2 col-span-2">لا مواد في هذا الباب بعد.</p>}
             </ChapterCard>
