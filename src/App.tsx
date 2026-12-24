@@ -1395,11 +1395,10 @@ function Dashboard({ ctx, go }: any) {
         <WideMetricCard
           title="النفقات والاعتمادات" icon={TrendingDown} tone="navy"
           primaryLabel="النفقات المدفوعة فعلياً" primary={fmtDZD(actualPaid)}
-          pct={expConsumptionPct} goodnessPct={expGoodnessPct} colorMode="consumption"
           onClick={() => go('expenses')}
         />
         {/* الدائرة النسبية لنسبة استهلاك الميزانية — العنوان يميناً والدائرة يساراً */}
-        <div className="card p-4 flex items-center gap-4">
+        <div className="card p-4 flex items-center gap-4 transition-all duration-300 hover:shadow-[0_0_20px_rgba(14,165,233,0.22)]">
           <div className="flex-1 min-w-0">
             <p className="font-head font-extrabold text-[15px] sm:text-[16px]">نسبة استهلاك الميزانية</p>
             <p className="text-[12.5px] text-gray-500 dark:text-gray-400 mt-0.5">
@@ -1423,7 +1422,7 @@ function Dashboard({ ctx, go }: any) {
                 strokeDashoffset={(2 * Math.PI * 40) * (1 - Math.max(0, Math.min(100, expConsumptionPct)) / 100)}
                 strokeLinecap="round"
                 transform="rotate(-90 48 48)"
-                style={{ transition: 'stroke-dashoffset .3s ease' }}
+                style={{ transition: 'stroke-dashoffset 0.8s ease-out', filter: 'drop-shadow(0 0 6px rgba(14,165,233,0.45))' }}
               />
             </svg>
             <div className="absolute inset-0 grid place-items-center">
