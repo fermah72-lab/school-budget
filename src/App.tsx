@@ -1,6 +1,4 @@
-import './css/waterRipple.css';
-import { isSoundEnabled, playSoundFx, setSoundEnabled } from './lib/soundFx';
- { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import * as XLSX from 'xlsx';
 import { LegalInfoButton } from './components/LegalInfoButton';
 import {
@@ -20,6 +18,8 @@ function fmtDZD(centimes: number): string {
 import { formatAmountInput, handleAmountInputChange } from './lib/amountInput';
 import { computeItemStats, sumStats, sortItemsOfficialOrder, sortChaptersOfficialOrder, computeDistributionSummary } from './lib/calc';
 import { consumptionColor, isConsumptionOverrun, allocationColor, BUDGET_OVERRUN_BLINK_CLASS } from './lib/budgetColors';
+import './css/waterRipple.css';
+import { isSoundEnabled, playSoundFx, setSoundEnabled } from './lib/soundFx';
 
 type Section = 'dashboard'|'revenues'|'expenses'|'transfers'|'classification'|'credits'|'years'|'reports'|'audit'|'backup'|'settings'|'institutions';
 const CACHE_KEY_PREFIX = 'dz-school-budget-cache-v1';
@@ -791,7 +791,11 @@ function Shell({ theme, institutionId, institutions, activeInstitution, onSwitch
   // أو مادة من مؤسسة إلى أخرى عبر الواجهة، تم التحقق منه ولم يُعثر على ثغرة فيه.
   useEffect(() => { setActiveInstitutionId(institutionId); return () => setActiveInstitutionId(null); }, [institutionId]);
 
-  const notify = (m: string) => { setToast(m); setTimeout(() => setToast(''), 3800); };
+  const notify = (m: string) => {
+    setToast(m);
+    playSoundFx(m.includes('تحذير') || m.includes('تجاوز') || m.includes('تذكير') ? 'warning' : 'success');
+    setTimeout(() => setToast(''), 3800);
+  };
   const refresh = async () => {
     try {
       const data = await api('/api/state');
@@ -976,7 +980,7 @@ function Shell({ theme, institutionId, institutions, activeInstitution, onSwitch
       </nav>
 
       <main className="flex-1 min-w-0 p-3 sm:p-5 pb-24 lg:pb-5">
-        <header className="no-print card p-2.5 mb-3 space-y-1.5">
+        <header className="no-print card rim-glow-surface p-2.5 mb-3 space-y-1.5">
           {/* الصف العلوي: توزيع دقيق —
               يسار (أعلى): زر الوضع الليلي/النهاري، وتحته مباشرة (عمودياً وليس بجواره) زر التحديث
               بأيقونة سهم دائري واحد؛ وظيفته تحديث بيانات المؤسسة/الواجهة فقط دون أي تغيير للحساب
@@ -1001,7 +1005,7 @@ function Shell({ theme, institutionId, institutions, activeInstitution, onSwitch
                   استكمال رقم حوالة الدفع» (بلا نظام إشعارات موازٍ)، مرتبطة حصراً بالمؤسسة والسنة
                   الماليتين النشطتين عبر نفس مصدر incompletePaymentOrders/expensePaymentTracking الموحَّد. */}
               <button type="button" onClick={() => setNotifOpen(true)}
-                className={`relative z-10 w-8 h-8 rounded-full text-white grid place-items-center shrink-0 ${incompletePaymentOrders.length > 0 ? 'bg-red-600 notif-bell-pulse' : 'bg-gray-400 dark:bg-[#2a3a5c]'}`}
+                className={`relative z-10 w-8 h-8 rounded-full text-white grid place-items-center shrink-0 water-wave-icon ${incompletePaymentOrders.length > 0 ? 'bg-red-600 notif-bell-pulse water-wave-alert' : 'bg-gray-400 dark:bg-[#2a3a5c]'}`}
                 title={incompletePaymentOrders.length > 0 ? `${incompletePaymentOrders.length} عملية بانتظار استكمال رقم حوالة الدفع` : 'لا توجد عمليات بانتظار استكمال رقم حوالة الدفع'}
                 aria-label="إشعارات: عمليات بانتظار استكمال رقم حوالة الدفع">
                 <span className="font-head font-black text-[13px] num leading-none">{incompletePaymentOrders.length}</span>
@@ -3410,7 +3414,12 @@ function SettingsPage({ ctx }: any) {
         <p>• التطبيق أداة مساعدة على التسيير ولا يعوّض النصوص القانونية والتنظيمية ولا المحاسبة الرسمية.</p>
         <p>• يعمل كـ PWA قابل للتثبيت: تصل إلى الوظائف الأساسية دون إنترنت بقراءة آخر بيانات محفوظة محلياً، وتُستأنف الكتابة عند عودة الاتصال. التحويل لاحقاً إلى APK يمكن تغليف هذه النسخة PWA بأدوات مثل Bubblewrap/Capacitor.</p>
       </div>
-      <button className="btn-p" onClick={() => ctx.notify('حُفظت الإعدادات على هذا الجهاز')}>تأكيد الحفظ</button>
+      <div className="flex flex-wrap gap-2">
+        <button type="button" className="btn-s" onClick={() => { const next = !isSoundEnabled(); setSoundEnabled(next); ctx.notify(next ? 'تم تشغيل المؤثرات الصوتية' : 'تم كتم المؤثرات الصوتية'); }}>
+          {isSoundEnabled() ? 'إيقاف المؤثرات الصوتية' : 'تشغيل المؤثرات الصوتية'}
+        </button>
+        <button className="btn-p" onClick={() => ctx.notify('حُفظت الإعدادات على هذا الجهاز')}>تأكيد الحفظ</button>
+      </div>
     </div>
     <PinLockCard ctx={ctx} />
   </div>;
