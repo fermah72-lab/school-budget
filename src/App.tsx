@@ -1,4 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import './css/waterRipple.css';
+import { isSoundEnabled, playSoundFx, setSoundEnabled } from './lib/soundFx';
+ { useEffect, useMemo, useRef, useState } from 'react';
 import * as XLSX from 'xlsx';
 import { LegalInfoButton } from './components/LegalInfoButton';
 import {
