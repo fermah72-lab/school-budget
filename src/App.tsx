@@ -12,10 +12,8 @@ import * as localDb from './lib/localDb';
 import { toCentimes, fromCentimes, fmtDZD as rawFmtDZD, todayStr, fmtDateTime, ltrCode } from './lib/money';
 function fmtDZD(centimes: number): string {
   const s = rawFmtDZD(centimes);
-  // إزالة "دج" من البداية أو النهاية، ثم لف النتيجة بـ Right-to-Left Isolate (⁧...⁩)
-  // حتى يظهر الرقم على اليمين و"دج" على اليسار دائماً حتى داخل العناصر ذات الفئة .num
   const clean = s.replace(/دج/g, '').trim();
-  return `\u2067\u2066${clean}\u2069 دج\u2069`;
+  return `${clean} دج`;
 }
 import { formatAmountInput, handleAmountInputChange } from './lib/amountInput';
 import { computeItemStats, sumStats, sortItemsOfficialOrder, sortChaptersOfficialOrder, computeDistributionSummary } from './lib/calc';
@@ -779,6 +777,9 @@ function Shell({ theme, institutionId, institutions, activeInstitution, onSwitch
   // القيادة)، عبر ctx.openQuickExpense — تستعمل نفس /api/expenses وقواعد التحقق المعتمدة.
   const [quickExpenseOpen, setQuickExpenseOpen] = useState(false);
   const [revenueModalSignal, setRevenueModalSignal] = useState(0);
+  const [expenseModalSignal, setExpenseModalSignal] = useState(0);
+  const [transferModalSignal, setTransferModalSignal] = useState(0);
+  const [allocModalSignal, setAllocModalSignal] = useState(0);
 
   // ملاحظة تدقيق استقلال المؤسستين: Shell يُستدعى دائماً بـ key={institutionId} من InstitutionGate
   // (انظر أسفل الملف) — هذا يفرض على React تفكيك المكوّن بالكامل وإعادة تركيبه من جديد عند أي
@@ -1026,14 +1027,32 @@ function Shell({ theme, institutionId, institutions, activeInstitution, onSwitch
             </div>
             {section === 'dashboard' && canWrite && (
               <button type="button" onClick={() => setQuickExpenseOpen(true)} title="نفقة سريعة" aria-label="نفقة سريعة"
-                className="flex items-center gap-1.5 shrink-0 h-10 rounded-xl border-2 border-dashed border-[#0ea5e9] bg-[#eaf7ff] dark:bg-[#0c2338] text-[#0369a1] dark:text-[#7dd3fc] font-head font-extrabold text-[13px] sm:text-[14px] px-3 hover:bg-[#d9f0fd] dark:hover:bg-[#123049] transition-colors">
+                className="mr-auto flex items-center gap-1.5 shrink-0 h-10 rounded-xl border-2 border-dashed border-[#0ea5e9] bg-[#eaf7ff] dark:bg-[#0c2338] text-[#0369a1] dark:text-[#7dd3fc] font-head font-extrabold text-[13px] sm:text-[14px] px-3 hover:bg-[#d9f0fd] dark:hover:bg-[#123049] transition-colors">
                 <QuickExpenseIcon size={16} /> <span className="whitespace-nowrap">نفقة سريعة</span>
               </button>
             )}
             {section === 'revenues' && canWrite && (
-              <button type="button" onClick={() => setRevenueModalSignal(n => n + 1)} title="تسجيل عملية" aria-label="تسجيل عملية"
-                className="flex items-center gap-1.5 shrink-0 h-10 rounded-xl border-2 border-dashed border-[#0ea5e9] bg-[#eaf7ff] dark:bg-[#0c2338] text-[#0369a1] dark:text-[#7dd3fc] font-head font-extrabold text-[13px] sm:text-[14px] px-3 hover:bg-[#d9f0fd] dark:hover:bg-[#123049] transition-colors">
-                <Plus size={16} /> <span className="whitespace-nowrap">تسجيل عملية</span>
+              <button type="button" onClick={() => setRevenueModalSignal(n => n + 1)} title="تسجيل إيراد" aria-label="تسجيل إيراد"
+                className="mr-auto flex items-center gap-1.5 shrink-0 h-10 rounded-xl border-2 border-dashed border-[#0ea5e9] bg-[#eaf7ff] dark:bg-[#0c2338] text-[#0369a1] dark:text-[#7dd3fc] font-head font-extrabold text-[13px] sm:text-[14px] px-3 hover:bg-[#d9f0fd] dark:hover:bg-[#123049] transition-colors">
+                <Plus size={16} /> <span className="whitespace-nowrap">تسجيل إيراد</span>
+              </button>
+            )}
+            {section === 'expenses' && canWrite && (
+              <button type="button" onClick={() => setExpenseModalSignal(n => n + 1)} title="تسجيل نفقة" aria-label="تسجيل نفقة"
+                className="mr-auto flex items-center gap-1.5 shrink-0 h-10 rounded-xl border-2 border-dashed border-[#0ea5e9] bg-[#eaf7ff] dark:bg-[#0c2338] text-[#0369a1] dark:text-[#7dd3fc] font-head font-extrabold text-[13px] sm:text-[14px] px-3 hover:bg-[#d9f0fd] dark:hover:bg-[#123049] transition-colors">
+                <Plus size={16} /> <span className="whitespace-nowrap">تسجيل نفقة</span>
+              </button>
+            )}
+            {section === 'transfers' && canWrite && (
+              <button type="button" onClick={() => setTransferModalSignal(n => n + 1)} title="تسجيل تحويل" aria-label="تسجيل تحويل"
+                className="mr-auto flex items-center gap-1.5 shrink-0 h-10 rounded-xl border-2 border-dashed border-[#0ea5e9] bg-[#eaf7ff] dark:bg-[#0c2338] text-[#0369a1] dark:text-[#7dd3fc] font-head font-extrabold text-[13px] sm:text-[14px] px-3 hover:bg-[#d9f0fd] dark:hover:bg-[#123049] transition-colors">
+                <Plus size={16} /> <span className="whitespace-nowrap">تسجيل تحويل</span>
+              </button>
+            )}
+            {section === 'credits' && canWrite && (
+              <button type="button" onClick={() => setAllocModalSignal(n => n + 1)} title="تسجيل تخصيص" aria-label="تسجيل تخصيص"
+                className="mr-auto flex items-center gap-1.5 shrink-0 h-10 rounded-xl border-2 border-dashed border-[#0ea5e9] bg-[#eaf7ff] dark:bg-[#0c2338] text-[#0369a1] dark:text-[#7dd3fc] font-head font-extrabold text-[13px] sm:text-[14px] px-3 hover:bg-[#d9f0fd] dark:hover:bg-[#123049] transition-colors">
+                <Plus size={16} /> <span className="whitespace-nowrap">تسجيل تخصيص</span>
               </button>
             )}
             {offline && <span className="flex items-center gap-1 bg-amber-100 text-amber-800 text-xs font-bold rounded-lg px-2 py-1"><WifiOff size={14} />دون اتصال — البيانات المعروضة من الحفظ المحلي</span>}
@@ -1053,10 +1072,10 @@ function Shell({ theme, institutionId, institutions, activeInstitution, onSwitch
         ) : <>
           {section === 'dashboard' && <Dashboard ctx={ctx} go={setSection} />}
           {section === 'revenues' && <Revenues ctx={ctx} openModalSignal={revenueModalSignal} />}
-          {section === 'expenses' && <Expenses ctx={ctx} />}
-          {section === 'transfers' && <Transfers ctx={ctx} />}
+          {section === 'expenses' && <Expenses ctx={ctx} openModalSignal={expenseModalSignal} />}
+          {section === 'transfers' && <Transfers ctx={ctx} openModalSignal={transferModalSignal} />}
           {section === 'classification' && <Classification ctx={ctx} />}
-          {section === 'credits' && <CreditsAllocations ctx={ctx} />}
+          {section === 'credits' && <CreditsAllocations ctx={ctx} openModalSignal={allocModalSignal} />}
           {section === 'years' && <Years ctx={ctx} setYearId={setYearId} />}
           {section === 'reports' && <Reports ctx={ctx} />}
           {section === 'audit' && <Audit ctx={ctx} />}
@@ -1744,7 +1763,7 @@ function Revenues({ ctx, openModalSignal }: any) {
       <label className="flex items-center gap-1.5 text-sm font-bold"><input type="checkbox" checked={showCancelled} onChange={e => setShowCancelled(e.target.checked)} /> إظهار الملغاة</label>
       {!showCancelled && <span className="text-sm text-gray-500">ملغاة مخفية: {ctx.revenues.filter((r: any) => r.status === 'cancelled').length}</span>}
       <span className="text-sm font-bold ml-auto">{list.filter((r: any) => r.status === 'active').length} عملية فعالة • تحصيلات {fmtDZD(list.filter((r: any) => r.status === 'active' && r.operation_type === 'collection').reduce((s: number, r: any) => s + Number(r.amount_centimes), 0))}</span>
-      {ctx.canWrite && <button className="btn-p" onClick={openNew}><Plus size={16} className="inline" /> تسجيل عملية</button>}
+      
     </div>
     {/* البند 6 (المرحلة 2): الجدول يبقى تماماً كما كان على الحاسوب (md فما فوق)؛ على الهاتف فقط
         (أقل من md) يتحوّل إلى بطاقات — العنوان (الباب/المادة) والمبلغ بارزان أعلى كل بطاقة، وبقية
@@ -1764,7 +1783,7 @@ function Revenues({ ctx, openModalSignal }: any) {
       {list.length === 0 ? (
         <div className="card p-6 text-center space-y-2">
           <p className="text-gray-400">لا توجد عمليات إيرادات بعد.</p>
-          {ctx.canWrite && <button className="btn-p" onClick={openNew}><Plus size={16} className="inline" /> تسجيل عملية</button>}
+          
         </div>
       ) : list.map((r: any) => (
         <div key={r.id} className={`card p-3 ${r.status === 'cancelled' ? 'bg-red-50 dark:bg-red-950/20 opacity-70' : ''}`}>
@@ -1811,17 +1830,6 @@ function Revenues({ ctx, openModalSignal }: any) {
         <button className="btn-p w-full" disabled={busy || (form.overrideUnified && !form.reason)} onClick={save}>{busy ? 'جارٍ الحفظ...' : 'حفظ'}</button>
       </div></Modal>}
     {cancelId && <ReasonModal title="إلغاء عملية إيراد (تُحفظ في الأرشيف، دون حذف)" onClose={() => setCancelId(null)} onConfirm={async (reason: string) => { await api('/api/revenues', { method: 'PUT', body: JSON.stringify({ id: cancelId, action: 'cancel', reason }) }); ctx.notify('أُلغيت العملية وحُدّثت الأرصدة'); await ctx.refresh(); }} />}
-    {ctx.canWrite && (
-      <button
-        type="button"
-        onClick={openNew}
-        title="تسجيل عملية"
-        aria-label="تسجيل عملية"
-        className="no-print fixed bottom-24 lg:bottom-6 left-4 z-30 flex items-center gap-1.5 rounded-full border-2 border-dashed border-[#0ea5e9] bg-[#eaf7ff] dark:bg-[#0c2338] text-[#0369a1] dark:text-[#7dd3fc] font-head font-extrabold text-[13px] px-4 py-3 shadow-xl hover:bg-[#d9f0fd] dark:hover:bg-[#123049] transition-colors"
-      >
-        <Plus size={17} /> <span>تسجيل عملية</span>
-      </button>
-    )}
     {unifyForm && <Modal title={unified ? 'تعديل التاريخ المحاسبي الموحّد للإيرادات' : 'تحديد تاريخ محاسبي موحّد للإيرادات'} onClose={() => setUnifyForm(null)}>
       <div className="space-y-3">
         <p className="text-[13px] text-gray-600">سيُطبّق هذا التاريخ تلقائياً على جميع عمليات الإيرادات الفعّالة لهذه السنة المالية ({ctx.revenues.filter((r: any) => r.status === 'active').length} عملية)، دون المساس بتاريخ ووقت تسجيل كل عملية.</p>
@@ -2041,7 +2049,7 @@ function Expenses({ ctx }: any) {
           </optgroup>)}
         </select>
         <div className="grid grid-cols-2 gap-2 min-w-0"><input className="inp w-full min-w-0 max-w-full" type="date" value={from} onChange={e => setFrom(e.target.value)} /><input className="inp w-full min-w-0 max-w-full" type="date" value={to} onChange={e => setTo(e.target.value)} /></div>
-        {ctx.canWrite && <button className="btn-p w-full sm:w-auto sm:mr-0 sm:ml-auto" onClick={openNew}><Plus size={16} className="inline" /> تسجيل نفقة</button>}
+        
       </div>
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 items-center">
         <select className="inp w-full min-w-0 max-w-full truncate" value={statusF} onChange={e => setStatusF(e.target.value)}><option value="">كل حالات النفقة</option><option value="active">فعالة</option><option value="cancelled">ملغاة</option></select>
@@ -2334,7 +2342,7 @@ function Transfers({ ctx }: any) {
         </div>
         <div className="flex items-center gap-1 border rounded-xl px-2"><Search size={16} className="text-gray-400" /><input className="py-2 outline-none" placeholder="بحث..." value={q} onChange={e => setQ(e.target.value)} /></div>
         <button className="btn-s" onClick={() => window.print()}><Printer size={15} className="inline" /> طباعة السجل</button>
-        {ctx.canWrite && <button className="btn-p ml-auto" onClick={open}><Plus size={16} className="inline" /> تحويل جديد</button>}
+        
       </div>
       <p className="text-[13px] text-gray-600 mt-2">{type === 'internal' ? 'بين مادتين في الباب نفسه — تحقق تلقائي من الرصيد المتاح.' : 'بين بابين مختلفين — لا يُنفذ دون رقم وتاريخ ترخيص مديرية التربية ونسخته الإلكترونية.'} التحويل ليس إيراداً ولا نفقة، ويحافظ على مجموع الاعتمادات. التصحيح بإلغاء بقيد عكسي فقط.</p>
       <div className="flex items-center gap-2 flex-wrap mt-2">
@@ -2839,7 +2847,7 @@ function CreditsAllocations({ ctx }: any) {
           </div>
         </div>
         {ctx.expensePool && Number(ctx.expensePool.total_centimes) > 0 && <PoolBar label="السقف اليدوي المحدَّد" total={Number(ctx.expensePool.total_centimes)} distributed={expenseDistributed} colorClass="bg-purple-600" />}
-        {ctx.canWrite && <button className="btn-p text-[13px]" onClick={openAlloc}><Split size={13} className="inline" /> تخصيص اعتمادات النفقات</button>}
+        
       </div>
 
       <div className="card p-4 print-area overflow-x-auto">
