@@ -6,7 +6,7 @@ import {
   History, DatabaseBackup, Users, Settings, LogOut, Plus, Pencil, Ban, Trash2, Search, Printer,
   FileSpreadsheet, X, Check, AlertTriangle, Download, Upload, Landmark, User, WifiOff, Eye, EyeOff,
   Sun, Moon, MonitorSmartphone, Building2, Repeat, ShieldAlert, Wallet, Gauge, Split, ChevronDown, Menu, RotateCcw,
-  RefreshCw, Receipt, MoreVertical, Lock, Unlock, Sparkles
+  RefreshCw, Receipt, MoreVertical, Lock, Unlock, Sparkles, Mic, MicOff
 } from 'lucide-react';
 import * as localDb from './lib/localDb';
 import { toCentimes, fromCentimes, fmtDZD as rawFmtDZD, todayStr, fmtDateTime, ltrCode } from './lib/money';
@@ -20,6 +20,7 @@ import { computeItemStats, sumStats, sortItemsOfficialOrder, sortChaptersOfficia
 import { consumptionColor, isConsumptionOverrun, allocationColor, BUDGET_OVERRUN_BLINK_CLASS } from './lib/budgetColors';
 import './css/waterRipple.css';
 import { isSoundEnabled, playSoundFx, setSoundEnabled } from './lib/soundFx';
+import { useVoiceAssistant } from './lib/useVoiceAssistant';
 
 type Section = 'dashboard'|'revenues'|'expenses'|'transfers'|'classification'|'credits'|'years'|'reports'|'audit'|'backup'|'settings'|'institutions';
 const CACHE_KEY_PREFIX = 'dz-school-budget-cache-v1';
@@ -782,6 +783,8 @@ function Shell({ theme, institutionId, institutions, activeInstitution, onSwitch
   const [expenseModalSignal, setExpenseModalSignal] = useState(0);
   const [transferModalSignal, setTransferModalSignal] = useState(0);
   const [allocModalSignal, setAllocModalSignal] = useState(0);
+  const voice = useVoiceAssistant('ar-DZ');
+  const [voiceDraft, setVoiceDraft] = useState('');
 
   // ملاحظة تدقيق استقلال المؤسستين: Shell يُستدعى دائماً بـ key={institutionId} من InstitutionGate
   // (انظر أسفل الملف) — هذا يفرض على React تفكيك المكوّن بالكامل وإعادة تركيبه من جديد عند أي
@@ -995,6 +998,14 @@ function Shell({ theme, institutionId, institutions, activeInstitution, onSwitch
             <div className="shrink-0 flex items-center gap-1.5 mr-auto">
               <ThemeToggle theme={theme} iconOnly />
               <button type="button" className="btn-s !px-2" title="تحديث بيانات المؤسسة والواجهة" aria-label="تحديث" onClick={refresh}><RefreshCw size={16} /></button>
+              <button type="button" className={`btn-s !px-2 ${voice.listening ? 'border-[#0ea5e9] text-[#0284c7]' : ''}`} title={voice.listening ? 'إيقاف الإملاء الصوتي' : 'إملاء وتنقل صوتي'} aria-label="إملاء وتنقل صوتي" onClick={() => {
+                if (voice.listening) { voice.stopListening(); return; }
+                voice.startListening((res) => {
+                  setVoiceDraft(res.rawText);
+                  if (res.section) setSection(res.section);
+                  playSoundFx('guide');
+                });
+              }}>{voice.listening ? <MicOff size={16} /> : <Mic size={16} />}</button>
               {/* أيقونة إشعارات دائرية صغيرة أسفل زر التحديث مباشرة: عدد كل النفقات الفعّالة
                   الناقصة رقم حوالة الدفع (سريعة وعادية معاً — incompletePaymentOrders بدل
                   incompleteQuickPaymentOrders المقتصرة على السريعة فقط)، مرتبطة حصراً بالمؤسسة
@@ -1065,6 +1076,12 @@ function Shell({ theme, institutionId, institutions, activeInstitution, onSwitch
             {!canWrite && <span className="flex items-center gap-1 bg-gray-100 text-xs font-bold rounded-lg px-2 py-1"><Eye size={14} />اطلاع فقط</span>}
           </div>
         </header>
+        {voiceDraft && (
+          <div className="no-print mb-3 flex items-center justify-between gap-2 rounded-xl bg-sky-50 dark:bg-[#0c2338] border border-sky-200 dark:border-sky-900 px-3 py-2 text-[12.5px]">
+            <span className="truncate">نص صوتي للمراجعة: <b>{voiceDraft}</b></span>
+            <button type="button" className="btn-s !py-1 !px-2 text-[12px]" onClick={() => setVoiceDraft('')}>مسح</button>
+          </div>
+        )}
 
         {pending ? (
           <div className="card p-8 text-center space-y-3">
