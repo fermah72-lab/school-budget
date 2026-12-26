@@ -13,7 +13,7 @@ import { toCentimes, fromCentimes, fmtDZD as rawFmtDZD, todayStr, fmtDateTime, l
 function fmtDZD(centimes: number): string {
   const s = rawFmtDZD(centimes);
   const clean = s.replace(/دج/g, '').trim();
-  return `${clean} دج`;
+  return `دج ${clean}`;
 }
 import { formatAmountInput, handleAmountInputChange } from './lib/amountInput';
 import { computeItemStats, sumStats, sortItemsOfficialOrder, sortChaptersOfficialOrder, computeDistributionSummary } from './lib/calc';
@@ -783,6 +783,10 @@ function Shell({ theme, institutionId, institutions, activeInstitution, onSwitch
   const [expenseModalSignal, setExpenseModalSignal] = useState(0);
   const [transferModalSignal, setTransferModalSignal] = useState(0);
   const [allocModalSignal, setAllocModalSignal] = useState(0);
+  const [chapterModalSignal, setChapterModalSignal] = useState(0);
+  const [itemModalSignal, setItemModalSignal] = useState(0);
+  const [yearModalSignal, setYearModalSignal] = useState(0);
+  const [institutionModalSignal, setInstitutionModalSignal] = useState(0);
   const voice = useVoiceAssistant('ar-DZ');
   const [voiceDraft, setVoiceDraft] = useState('');
 
@@ -1072,6 +1076,30 @@ function Shell({ theme, institutionId, institutions, activeInstitution, onSwitch
                 <Plus size={16} /> <span className="whitespace-nowrap">تسجيل تخصيص</span>
               </button>
             )}
+            {section === 'classification' && canWrite && (
+              <div className="mr-auto flex items-center gap-1.5 shrink-0 flex-wrap">
+                <button type="button" onClick={() => setChapterModalSignal(n => n + 1)} title="باب جديد" aria-label="باب جديد"
+                  className="flex items-center gap-1.5 shrink-0 h-10 rounded-xl border-2 border-dashed border-[#0ea5e9] bg-[#eaf7ff] dark:bg-[#0c2338] text-[#0369a1] dark:text-[#7dd3fc] font-head font-extrabold text-[13px] sm:text-[14px] px-3 hover:bg-[#d9f0fd] dark:hover:bg-[#123049] transition-colors">
+                  <Plus size={16} /> <span className="whitespace-nowrap">باب جديد</span>
+                </button>
+                <button type="button" onClick={() => setItemModalSignal(n => n + 1)} title="مادة جديدة" aria-label="مادة جديدة"
+                  className="flex items-center gap-1.5 shrink-0 h-10 rounded-xl border-2 border-dashed border-[#0ea5e9] bg-[#eaf7ff] dark:bg-[#0c2338] text-[#0369a1] dark:text-[#7dd3fc] font-head font-extrabold text-[13px] sm:text-[14px] px-3 hover:bg-[#d9f0fd] dark:hover:bg-[#123049] transition-colors">
+                  <Plus size={16} /> <span className="whitespace-nowrap">مادة جديدة</span>
+                </button>
+              </div>
+            )}
+            {section === 'years' && canWrite && (
+              <button type="button" onClick={() => setYearModalSignal(n => n + 1)} title="سنة مالية جديدة" aria-label="سنة مالية جديدة"
+                className="mr-auto flex items-center gap-1.5 shrink-0 h-10 rounded-xl border-2 border-dashed border-[#0ea5e9] bg-[#eaf7ff] dark:bg-[#0c2338] text-[#0369a1] dark:text-[#7dd3fc] font-head font-extrabold text-[13px] sm:text-[14px] px-3 hover:bg-[#d9f0fd] dark:hover:bg-[#123049] transition-colors">
+                <Plus size={16} /> <span className="whitespace-nowrap">سنة مالية جديدة</span>
+              </button>
+            )}
+            {section === 'institutions' && canWrite && (
+              <button type="button" onClick={() => setInstitutionModalSignal(n => n + 1)} title="مؤسسة جديدة" aria-label="مؤسسة جديدة"
+                className="mr-auto flex items-center gap-1.5 shrink-0 h-10 rounded-xl border-2 border-dashed border-[#0ea5e9] bg-[#eaf7ff] dark:bg-[#0c2338] text-[#0369a1] dark:text-[#7dd3fc] font-head font-extrabold text-[13px] sm:text-[14px] px-3 hover:bg-[#d9f0fd] dark:hover:bg-[#123049] transition-colors">
+                <Plus size={16} /> <span className="whitespace-nowrap">مؤسسة جديدة</span>
+              </button>
+            )}
             {offline && <span className="flex items-center gap-1 bg-amber-100 text-amber-800 text-xs font-bold rounded-lg px-2 py-1"><WifiOff size={14} />دون اتصال — البيانات المعروضة من الحفظ المحلي</span>}
             {!canWrite && <span className="flex items-center gap-1 bg-gray-100 text-xs font-bold rounded-lg px-2 py-1"><Eye size={14} />اطلاع فقط</span>}
           </div>
@@ -1097,13 +1125,13 @@ function Shell({ theme, institutionId, institutions, activeInstitution, onSwitch
           {section === 'revenues' && <Revenues ctx={ctx} openModalSignal={revenueModalSignal} />}
           {section === 'expenses' && <Expenses ctx={ctx} openModalSignal={expenseModalSignal} />}
           {section === 'transfers' && <Transfers ctx={ctx} openModalSignal={transferModalSignal} />}
-          {section === 'classification' && <Classification ctx={ctx} />}
+          {section === 'classification' && <Classification ctx={ctx} openChapterSignal={chapterModalSignal} openItemSignal={itemModalSignal} />}
           {section === 'credits' && <CreditsAllocations ctx={ctx} openModalSignal={allocModalSignal} />}
-          {section === 'years' && <Years ctx={ctx} setYearId={setYearId} />}
+          {section === 'years' && <Years ctx={ctx} setYearId={setYearId} openModalSignal={yearModalSignal} />}
           {section === 'reports' && <Reports ctx={ctx} />}
           {section === 'audit' && <Audit ctx={ctx} />}
           {section === 'backup' && <Backup ctx={ctx} />}
-          {section === 'institutions' && <InstitutionsPage ctx={ctx} />}
+          {section === 'institutions' && <InstitutionsPage ctx={ctx} openModalSignal={institutionModalSignal} />}
           {section === 'settings' && <SettingsPage ctx={ctx} />}
         </>}
         <footer className="text-center text-[12px] text-gray-400 mt-6 no-print">تطبيق مساعد على التسيير والمتابعة المالية — لا يعوّض النصوص القانونية والتنظيمية ولا المحاسبة الرسمية. المبالغ بالدينار الجزائري (DZD) محفوظة داخلياً بالسنتيم.</footer>
@@ -2122,7 +2150,7 @@ function Expenses({ ctx }: any) {
       {list.length === 0 ? (
         <div className="card p-6 text-center space-y-2">
           <p className="text-gray-400">لا توجد نفقات بعد.</p>
-          {ctx.canWrite && <button className="btn-p" onClick={openNew}><Plus size={16} className="inline" /> تسجيل نفقة</button>}
+          
         </div>
       ) : list.map((e: any) => {
         const pay = paymentStatusOf(e); const doc = docStatusOf(e, ctx);
@@ -2391,7 +2419,7 @@ function Transfers({ ctx }: any) {
       {list.length === 0 ? (
         <div className="card p-6 text-center space-y-2">
           <p className="text-gray-400">لا توجد تحويلات بعد.</p>
-          {ctx.canWrite && <button className="btn-p" onClick={open}><Plus size={16} className="inline" /> تحويل جديد</button>}
+          
         </div>
       ) : list.map((t: any) => (
         <div key={t.id} className={`card p-3 ${t.status === 'cancelled' ? 'bg-red-50 dark:bg-red-950/20 opacity-70' : ''}`}>
@@ -2442,11 +2470,28 @@ function Transfers({ ctx }: any) {
     {cancelId && <ReasonModal title="إلغاء تحويل بقيد عكسي موثّق" onClose={() => setCancelId(null)} onConfirm={async (reason: string) => { await api('/api/transfers', { method: 'PUT', body: JSON.stringify({ id: cancelId, action: 'cancel', reason }) }); ctx.notify('أُلغي التحويل بقيد عكسي'); await ctx.refresh(); }} />}
   </div>;
 }
-function Classification({ ctx }: any) {
+function Classification({ ctx, openChapterSignal, openItemSignal }: any) {
   const [tab, setTab] = useState<'revenue' | 'expense'>('expense');
   const [chForm, setChForm] = useState<any>(null); const [itForm, setItForm] = useState<any>(null); const [err, setErr] = useState(''); const [busy, setBusy] = useState(false);
   const chapters = ctx.chapters.filter((c: any) => c.budget_type === tab);
   const fileRef = useRef<any>(null);
+  useEffect(() => {
+    if (openChapterSignal && ctx.canWrite) {
+      setErr('');
+      setChForm({ code: '', title: '', sort_order: chapters.length + 1 });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openChapterSignal]);
+  useEffect(() => {
+    if (openItemSignal && ctx.canWrite) {
+      const firstCh = chapters[0];
+      if (!firstCh) { setErr('أضف باباً أولاً قبل إضافة مادة'); return; }
+      setErr('');
+      const its = ctx.items.filter((i: any) => i.chapter_id === firstCh.id);
+      setItForm({ chapter_id: firstCh.id, code: '', title: '', initial: '', sort_order: its.length + 1 });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openItemSignal]);
   const act = async (fn: () => Promise<any>, msg: string) => { setBusy(true); setErr(''); try { await fn(); ctx.notify(msg); setChForm(null); setItForm(null); await ctx.refresh(); } catch (e: any) { setErr(e.message); } finally { setBusy(false); } };
   const downloadTemplate = () => {
     const ws = XLSX.utils.aoa_to_sheet([['النوع (revenue/expense)', 'رقم الباب', 'تسمية الباب', 'رقم المادة', 'تسمية المادة', 'الاعتماد الأصلي (دج)'], ['expense', '01', 'مثال: تسمية بابكم الرسمية', '01-01', 'مثال: تسمية المادة الرسمية', 100000]]);
@@ -2484,7 +2529,7 @@ function Classification({ ctx }: any) {
         <input ref={fileRef} type="file" className="hidden" accept=".xlsx,.xls" onChange={e => e.target.files?.[0] && importExcel(e.target.files[0])} />
         <button className="btn-s" onClick={downloadTemplate}><FileSpreadsheet size={15} className="inline" /> قالب Excel</button>
         <button className="btn-s" disabled={busy} onClick={() => fileRef.current?.click()}><Upload size={15} className="inline" /> استيراد تصنيف Excel</button>
-        <button className="btn-p" onClick={() => { setErr(''); setChForm({ code: '', title: '', sort_order: chapters.length + 1 }); }}><Plus size={15} className="inline" /> باب جديد</button>
+        
       </div>}
     </div>
     <div className="bg-green-50 border border-green-200 rounded-xl p-2.5 text-[12px] no-print">المرجع المعتمد لتسميات هذا التصنيف: مدونة 2019 والمنشور الوزاري رقم 13/2026 المؤرخ في 15 فبراير 2026. اضغط على أيقونة المعلومات <b>ⓘ</b> بجانب أي باب أو مادة للاطلاع على السند القانوني والضوابط المالية.</div>
@@ -2538,13 +2583,13 @@ function Classification({ ctx }: any) {
         <div className="grid grid-cols-3 gap-2"><div><label className="lbl">رقم المادة *</label><input className="inp" value={itForm.code} onChange={e => setItForm({ ...itForm, code: e.target.value })} /></div>
         <div className="col-span-2"><label className="lbl">التسمية *</label><input className="inp" value={itForm.title} onChange={e => setItForm({ ...itForm, title: e.target.value })} /></div></div>
         <div className="grid grid-cols-2 gap-2">
-          <div><label className="lbl">الباب التابع له{itForm.id ? ' (تغييره = نقل موثّق بالسبب)' : ''}</label><select className="inp" value={itForm.chapter_id} onChange={e => setItForm({ ...itForm, chapter_id: Number(e.target.value) })}>{chapters.map((c: any) => <option key={c.id} value={c.id}>{ltrCode(c.code)} — {c.title}</option>)}</select></div>
+          <div><label className="lbl">الباب التابع له{itForm.id ? ' (تغييره = نقل موثّق بالسبب)' : ''}</label><select className="inp" required value={itForm.chapter_id || ''} onChange={e => setItForm({ ...itForm, chapter_id: Number(e.target.value) })}><option value="">— اختر الباب (إجباري) —</option>{chapters.map((c: any) => <option key={c.id} value={c.id}>{ltrCode(c.code)} — {c.title}</option>)}</select></div>
           <div><label className="lbl">الاعتماد الأصلي (دج)</label><input className="inp num" inputMode="decimal" value={itForm.initial} onChange={e => handleAmountInputChange(e, v => setItForm({ ...itForm, initial: v }))} /></div>
         </div>
         <div><label className="lbl">الترتيب</label><input className="inp" type="number" value={itForm.sort_order} onChange={e => setItForm({ ...itForm, sort_order: Number(e.target.value) })} /></div>
         {itForm.id && <div><label className="lbl">سبب التعديل/النقل (إجباري عند النقل)</label><input className="inp" value={itForm.reason || ''} onChange={e => setItForm({ ...itForm, reason: e.target.value })} /></div>}
         {err && <p className="text-red-600 text-sm font-bold">{err}</p>}
-        <button className="btn-p w-full" disabled={busy} onClick={() => itForm.id ? act(() => api('/api/items', { method: 'PUT', body: JSON.stringify({ id: itForm.id, code: itForm.code, title: itForm.title, chapter_id: itForm.chapter_id, initial_credit_centimes: toCentimes(itForm.initial), sort_order: itForm.sort_order, reason: itForm.reason }) }), 'تم تعديل المادة') : act(() => api('/api/items', { method: 'POST', body: JSON.stringify({ chapter_id: itForm.chapter_id, code: itForm.code, title: itForm.title, initial_credit_centimes: toCentimes(itForm.initial), sort_order: itForm.sort_order }) }), 'تمت إضافة المادة')}>حفظ</button>
+        <button className="btn-p w-full" disabled={busy} onClick={() => { if (!itForm.chapter_id) { setErr('اختيار الباب الذي تندرج ضمنه المادة إجباري'); return; } itForm.id ? act(() => api('/api/items', { method: 'PUT', body: JSON.stringify({ id: itForm.id, code: itForm.code, title: itForm.title, chapter_id: itForm.chapter_id, initial_credit_centimes: toCentimes(itForm.initial), sort_order: itForm.sort_order, reason: itForm.reason }) }), 'تم تعديل المادة') : act(() => api('/api/items', { method: 'POST', body: JSON.stringify({ chapter_id: itForm.chapter_id, code: itForm.code, title: itForm.title, initial_credit_centimes: toCentimes(itForm.initial), sort_order: itForm.sort_order }) }), 'تمت إضافة المادة'); }}>حفظ</button>
       </div></Modal>}
   </div>;
 }
@@ -3010,12 +3055,19 @@ function CreditsAllocations({ ctx }: any) {
   </div>;
 }
 
-function Years({ ctx, setYearId }: any) {
+function Years({ ctx, setYearId, openModalSignal }: any) {
   const [form, setForm] = useState<any>(null); const [err, setErr] = useState(''); const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    if (openModalSignal && ctx.canWrite) {
+      setErr('');
+      setForm({ year: new Date().getFullYear() + 1, label: '', sourceYearId: '', withDefaults: false });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openModalSignal]);
   const save = async () => { setBusy(true); setErr(''); try { const y = await api('/api/years', { method: 'POST', body: JSON.stringify(form) }); ctx.notify('أُنشئت السنة المالية' + (form.sourceYearId ? ' مع استنساخ التصنيف' : '')); setForm(null); await ctx.refresh(); setYearId(y.id); } catch (e: any) { setErr(e.message); } finally { setBusy(false); } };
   const exportYear = async (id: number, label: string) => { const data = await api(`/api/backup?year_id=${id}`); const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' })); a.download = `سنة-${label}.json`; a.click(); ctx.notify('تم تصدير بيانات السنة منفصلة'); };
   return <div className="space-y-3">
-    {ctx.canWrite && <button className="btn-p no-print" onClick={() => { setErr(''); setForm({ year: new Date().getFullYear() + 1, label: '', sourceYearId: '', withDefaults: false }); }}><Plus size={15} className="inline" /> سنة مالية جديدة</button>}
+    
     <div className="grid md:grid-cols-2 xl:grid-cols-3 gap-3">
       {ctx.state.years.map((y: any) => <div key={y.id} className="card p-4">
         <div className="flex items-start justify-between"><div><h3 className="font-head font-black text-lg">{y.label}</h3><p className="text-[13px] text-gray-500">{y.status === 'archived' ? 'مؤرشفة' : 'نشطة'}{y.is_default ? ' • الافتراضية' : ''} • {ctx.state.chapters.filter((c: any) => c.fiscal_year_id === y.id).length} باباً • {ctx.state.items.filter((i: any) => i.fiscal_year_id === y.id).length} مادة</p></div>
@@ -3283,10 +3335,17 @@ function Backup({ ctx }: any) {
   </div>;
 }
 
-function InstitutionsPage({ ctx }: any) {
+function InstitutionsPage({ ctx, openModalSignal }: any) {
   const [form, setForm] = useState<any>(null); const [err, setErr] = useState(''); const [busy, setBusy] = useState(false);
   const [compareOpen, setCompareOpen] = useState(false); const [compareRows, setCompareRows] = useState<any[] | null>(null); const [compareBusy, setCompareBusy] = useState(false);
   const list: any[] = ctx.institutions || [];
+  useEffect(() => {
+    if (openModalSignal && ctx.canWrite) {
+      setErr('');
+      setForm({ name: '', type: '', wilaya: '', commune: '', code: '' });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openModalSignal]);
 
   const openNew = () => { setErr(''); setForm({ name: '', type: '', wilaya: '', commune: '', code: '' }); };
   const openEdit = (i: any) => { setErr(''); setForm({ ...i, reason: '' }); };
@@ -3341,7 +3400,7 @@ function InstitutionsPage({ ctx }: any) {
     <div className="card p-3 flex flex-wrap gap-2 items-center no-print">
       <h3 className="font-head font-extrabold">إدارة المؤسسات ({list.length})</h3>
       <button className="btn-s" onClick={runCompare}><FileBarChart size={15} className="inline" /> تقرير إجمالي للاطلاع (دون جمع الأرصدة)</button>
-      {ctx.canWrite && <button className="btn-p ml-auto" onClick={openNew}><Plus size={15} className="inline" /> مؤسسة جديدة</button>}
+      
     </div>
     <div className="grid md:grid-cols-2 xl:grid-cols-3 gap-3">
       {list.map(i => (
