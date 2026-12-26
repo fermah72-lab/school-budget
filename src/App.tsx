@@ -1050,38 +1050,8 @@ function Shell({ theme, institutionId, institutions, activeInstitution, onSwitch
             {!canWrite && <span className="flex items-center gap-1 bg-gray-100 text-xs font-bold rounded-lg px-2 py-1"><Eye size={14} />اطلاع فقط</span>}
           </div>
         </header>
-        {voiceDraft && (
-          <div className="no-print mb-3 flex items-center justify-between gap-2 rounded-xl bg-sky-50 dark:bg-[#0c2338] border border-sky-200 dark:border-sky-900 px-3 py-2 text-[12.5px]">
-            <span className="truncate">نص صوتي للمراجعة: <b>{voiceDraft}</b></span>
-            <button type="button" className="btn-s !py-1 !px-2 text-[12px]" onClick={() => setVoiceDraft('')}>مسح</button>
-          </div>
-        )}
-
-        {pending ? (
-          <div className="card p-8 text-center space-y-3">
-            <ShieldAlert size={40} className="mx-auto text-amber-600" />
-            <h3 className="font-head font-black text-lg">تعذّر تحميل بيانات هذه المؤسسة</h3>
-            <p className="text-gray-500">حدث خطأ غير متوقع أثناء القراءة من قاعدة البيانات المحلية على هذا الجهاز. جرّب تحديث الصفحة، أو بدّل إلى مؤسسة أخرى.</p>
-            <button className="btn-s" onClick={onClearInstitution}><Repeat size={16} className="inline" /> تبديل المؤسسة</button>
-          </div>
-        ) : loading && !state ? <PageSkeleton /> : !year && section !== 'years' ? (
-          <div className="card p-8 text-center"><p className="font-bold mb-3">لا توجد سنة مالية بعد. أنشئ سنة مالية للبدء.</p>{canWrite && <button className="btn-p" onClick={() => setSection('years')}>الانتقال إلى السنوات المالية</button>}</div>
-        ) : <>
-          {section === 'dashboard' && <Dashboard ctx={ctx} go={setSection} />}
-          {section === 'revenues' && <Revenues ctx={ctx} openModalSignal={revenueModalSignal} />}
-          {section === 'expenses' && <Expenses ctx={ctx} openModalSignal={expenseModalSignal} />}
-          {section === 'transfers' && <Transfers ctx={ctx} openModalSignal={transferModalSignal} />}
-          {section === 'classification' && <Classification ctx={ctx} openChapterSignal={chapterModalSignal} openItemSignal={itemModalSignal} />}
-          {section === 'credits' && <CreditsAllocations ctx={ctx} openModalSignal={allocModalSignal} />}
-          {section === 'years' && <Years ctx={ctx} setYearId={setYearId} openModalSignal={yearModalSignal} />}
-          {section === 'reports' && <Reports ctx={ctx} />}
-          {section === 'audit' && <Audit ctx={ctx} />}
-          {section === 'backup' && <Backup ctx={ctx} />}
-          {section === 'institutions' && <InstitutionsPage ctx={ctx} openModalSignal={institutionModalSignal} />}
-          {section === 'settings' && <SettingsPage ctx={ctx} />}
-        </>}
-        {canWrite && (year || section === 'years') && (
-          <div className="no-print fixed top-16 left-3 z-20 flex items-center gap-1.5 flex-wrap max-w-[calc(100vw-1.5rem)]">
+        {canWrite && (year || section === 'years') && ['dashboard', 'revenues', 'expenses', 'transfers', 'credits', 'classification', 'years', 'institutions'].includes(section) && (
+          <div className={`no-print sticky top-2 z-20 ml-2.5 mr-auto w-fit flex items-center gap-1.5 ${['dashboard', 'revenues', 'expenses', 'transfers'].includes(section) ? '-mt-[62px] mb-[22px]' : 'mb-3'}`}>
           {section === 'dashboard' && (
             <button type="button" onClick={() => setQuickExpenseOpen(true)} title="نفقة سريعة" aria-label="نفقة سريعة" className="flex items-center gap-1.5 shrink-0 h-10 rounded-xl border-2 border-dashed border-[#0ea5e9] bg-[#eaf7ff]/95 dark:bg-[#0c2338]/95 text-[#0369a1] dark:text-[#7dd3fc] font-head font-extrabold text-[13px] sm:text-[14px] px-3 shadow-lg backdrop-blur-sm">
               <QuickExpenseIcon size={16} /> <span className="whitespace-nowrap">نفقة سريعة</span>
@@ -1129,6 +1099,36 @@ function Shell({ theme, institutionId, institutions, activeInstitution, onSwitch
           )}
           </div>
         )}
+        {voiceDraft && (
+          <div className="no-print mb-3 flex items-center justify-between gap-2 rounded-xl bg-sky-50 dark:bg-[#0c2338] border border-sky-200 dark:border-sky-900 px-3 py-2 text-[12.5px]">
+            <span className="truncate">نص صوتي للمراجعة: <b>{voiceDraft}</b></span>
+            <button type="button" className="btn-s !py-1 !px-2 text-[12px]" onClick={() => setVoiceDraft('')}>مسح</button>
+          </div>
+        )}
+
+        {pending ? (
+          <div className="card p-8 text-center space-y-3">
+            <ShieldAlert size={40} className="mx-auto text-amber-600" />
+            <h3 className="font-head font-black text-lg">تعذّر تحميل بيانات هذه المؤسسة</h3>
+            <p className="text-gray-500">حدث خطأ غير متوقع أثناء القراءة من قاعدة البيانات المحلية على هذا الجهاز. جرّب تحديث الصفحة، أو بدّل إلى مؤسسة أخرى.</p>
+            <button className="btn-s" onClick={onClearInstitution}><Repeat size={16} className="inline" /> تبديل المؤسسة</button>
+          </div>
+        ) : loading && !state ? <PageSkeleton /> : !year && section !== 'years' ? (
+          <div className="card p-8 text-center"><p className="font-bold mb-3">لا توجد سنة مالية بعد. أنشئ سنة مالية للبدء.</p>{canWrite && <button className="btn-p" onClick={() => setSection('years')}>الانتقال إلى السنوات المالية</button>}</div>
+        ) : <>
+          {section === 'dashboard' && <Dashboard ctx={ctx} go={setSection} />}
+          {section === 'revenues' && <Revenues ctx={ctx} openModalSignal={revenueModalSignal} />}
+          {section === 'expenses' && <Expenses ctx={ctx} openModalSignal={expenseModalSignal} />}
+          {section === 'transfers' && <Transfers ctx={ctx} openModalSignal={transferModalSignal} />}
+          {section === 'classification' && <Classification ctx={ctx} openChapterSignal={chapterModalSignal} openItemSignal={itemModalSignal} />}
+          {section === 'credits' && <CreditsAllocations ctx={ctx} openModalSignal={allocModalSignal} />}
+          {section === 'years' && <Years ctx={ctx} setYearId={setYearId} openModalSignal={yearModalSignal} />}
+          {section === 'reports' && <Reports ctx={ctx} />}
+          {section === 'audit' && <Audit ctx={ctx} />}
+          {section === 'backup' && <Backup ctx={ctx} />}
+          {section === 'institutions' && <InstitutionsPage ctx={ctx} openModalSignal={institutionModalSignal} />}
+          {section === 'settings' && <SettingsPage ctx={ctx} />}
+        </>}
         <footer className="text-center text-[12px] text-gray-400 mt-6 no-print">تطبيق مساعد على التسيير والمتابعة المالية — لا يعوّض النصوص القانونية والتنظيمية ولا المحاسبة الرسمية. المبالغ بالدينار الجزائري (DZD) محفوظة داخلياً بالسنتيم.</footer>
       </main>
       {/* البند 3: على الهاتف، شريط التنقّل السفلي الجديد يغطي أسفل الشاشة — فتُرفع رسالة التأكيد
@@ -1964,7 +1964,7 @@ function RowActionMenu({ items, ariaLabel }: { items: { key: string; label: stri
   );
 }
 
-function Expenses({ ctx }: any) {
+function Expenses({ ctx, openModalSignal }: any) {
   const [q, setQ] = useState(''); const [statusF, setStatusF] = useState(''); const [from, setFrom] = useState(''); const [to, setTo] = useState('');
   const [sourceF, setSourceF] = useState(''); const [payF, setPayF] = useState(''); const [docF, setDocF] = useState(''); const [itemF, setItemF] = useState(''); const [benF, setBenF] = useState('');
   const [showCancelled, setShowCancelled] = useState(false);
@@ -2003,6 +2003,13 @@ function Expenses({ ctx }: any) {
   }).sort((a: any, b: any) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
   const blank = () => ({ item_id: '', subject: '', beneficiary: '', amount: '', committed: '', liquidated: '0', mandated: '0', paid: '0', stage: 'commitment', document_ref: '', notes: '', expense_date: todayStr(), reason: '', overrideReason: '', payment_order_number: '', treasury_check_number: '', reminder_offset_days: 0 });
   const openNew = () => { setErr(''); setStep(1); setForm(blank()); };
+  const lastSignal = useRef(openModalSignal);
+  useEffect(() => {
+    if (openModalSignal !== lastSignal.current) {
+      lastSignal.current = openModalSignal;
+      if (ctx.canWrite) openNew();
+    }
+  }, [openModalSignal]);
   const openEdit = (e: any) => { setErr(''); setStep(1); setDetailId(null); setForm({ ...e, amount: formatAmountInput(fromCentimes(e.amount_centimes)), committed: formatAmountInput(fromCentimes(e.committed_centimes)), liquidated: formatAmountInput(fromCentimes(e.liquidated_centimes)), mandated: formatAmountInput(fromCentimes(e.mandated_centimes)), paid: formatAmountInput(fromCentimes(e.paid_centimes)), reason: '', overrideReason: '' }); };
   const validateLocal = () => {
     if (!form.item_id || !form.subject.trim() || !form.expense_date) return 'المادة وموضوع النفقة والتاريخ الفعلي إجبارية';
@@ -2358,7 +2365,7 @@ function QuickExpenseModal({ ctx, onClose }: any) {
   </>;
 }
 
-function Transfers({ ctx }: any) {
+function Transfers({ ctx, openModalSignal }: any) {
   // نوع التحويل مرفوع إلى المستوى الأعلى (ctx) ليبقى متزامناً مع القائمة الفرعية الموحَّدة
   // «التحويلات» في الشريط الجانبي، مع الاحتفاظ الكامل بأزرار التبديل الموجودة هنا كما كانت.
   const type = ctx.transferType || 'internal'; const setType = (t: string) => ctx.setTransferType?.(t);
@@ -2371,6 +2378,13 @@ function Transfers({ ctx }: any) {
   });
   const fromStats = form?.from_item_id ? ctx.statsByItem.get(Number(form.from_item_id)) : null;
   const open = () => { setErr(''); setForm({ transfer_type: type, from_item_id: '', to_item_id: '', amount: '', transfer_date: todayStr(), license_number: '', license_date: '', license_file_name: '', license_file_url: '', notes: '' }); };
+  const lastSignal = useRef(openModalSignal);
+  useEffect(() => {
+    if (openModalSignal !== lastSignal.current) {
+      lastSignal.current = openModalSignal;
+      if (ctx.canWrite) open();
+    }
+  }, [openModalSignal]);
   const onFile = (f: File) => new Promise<void>((resolve) => {
     const r = new FileReader(); r.onload = async () => { try { const out = await api('/api/upload', { method: 'POST', body: JSON.stringify({ fileName: f.name, fileBase64: String(r.result).split(',')[1], contentType: f.type }) }); setForm((p: any) => ({ ...p, license_file_name: f.name, license_file_url: out.url || '' })); if (out.warning) setErr(out.warning); } catch (e: any) { setForm((p: any) => ({ ...p, license_file_name: f.name })); setErr('حُفظ اسم ملف الترخيص فقط: ' + e.message); } resolve(); }; r.readAsDataURL(f);
   });
@@ -2736,7 +2750,7 @@ function AllocationSummaryPanel({ revenueCollected, distributionBase, expenseDis
   );
 }
 
-function CreditsAllocations({ ctx }: any) {
+function CreditsAllocations({ ctx, openModalSignal }: any) {
   const [tab, setTab] = useState<'expense' | 'monitor'>('expense');
   // Official 2019 budget-nomenclature order everywhere in this module: chapters by their
   // registered sort_order/code, items within each chapter by their registered sort_order/code —
@@ -2809,6 +2823,13 @@ function CreditsAllocations({ ctx }: any) {
   // أيضاً في api/allocations.js). كل تخصيص جديد يُسجَّل لأول مرة عبر openAlloc/saveAlloc فقط.
   const [allocForm, setAllocForm] = useState<any>(null); const [allocErr, setAllocErr] = useState(''); const [allocBusy, setAllocBusy] = useState(false);
   const openAlloc = () => { setAllocErr(''); setAllocForm({ item_id: '', amount: '', meeting_id: '', allocation_date: todayStr(), notes: '', override: false, reason: '' }); };
+  const lastSignal = useRef(openModalSignal);
+  useEffect(() => {
+    if (openModalSignal !== lastSignal.current) {
+      lastSignal.current = openModalSignal;
+      if (ctx.canWrite) openAlloc();
+    }
+  }, [openModalSignal]);
   const allocLinkedMeeting = allocForm?.meeting_id ? ctx.meetingById(allocForm.meeting_id) : null;
   const allocDateLocked = !!allocLinkedMeeting;
   // Live preview inside the modal: total already distributed to existing allocations, so the
