@@ -12,7 +12,8 @@ interface SpeechRecognitionAlternativeLike {
 }
 
 interface SpeechRecognitionResultLike {
-  0: SpeechRecognitionAlternativeLike;
+  [index: number]: SpeechRecognitionAlternativeLike;
+  length: number;
 }
 
 interface SpeechRecognitionEventLike {
