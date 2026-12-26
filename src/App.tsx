@@ -20,7 +20,7 @@ import { computeItemStats, sumStats, sortItemsOfficialOrder, sortChaptersOfficia
 import { consumptionColor, isConsumptionOverrun, allocationColor, BUDGET_OVERRUN_BLINK_CLASS } from './lib/budgetColors';
 import './css/waterRipple.css';
 import { isSoundEnabled, playSoundFx, setSoundEnabled } from './lib/soundFx';
-import { useVoiceAssistant } from './lib/useVoiceAssistant';
+import { useVoiceAssistant, type VoiceCommandResult } from './lib/useVoiceAssistant';
 
 type Section = 'dashboard'|'revenues'|'expenses'|'transfers'|'classification'|'credits'|'years'|'reports'|'audit'|'backup'|'settings'|'institutions';
 const CACHE_KEY_PREFIX = 'dz-school-budget-cache-v1';
@@ -1004,7 +1004,7 @@ function Shell({ theme, institutionId, institutions, activeInstitution, onSwitch
               <button type="button" className="btn-s !px-2" title="تحديث بيانات المؤسسة والواجهة" aria-label="تحديث" onClick={refresh}><RefreshCw size={16} /></button>
               <button type="button" className={`btn-s !px-2 ${voice.listening ? 'border-[#0ea5e9] text-[#0284c7]' : ''}`} title={voice.listening ? 'إيقاف الإملاء الصوتي' : 'إملاء وتنقل صوتي'} aria-label="إملاء وتنقل صوتي" onClick={() => {
                 if (voice.listening) { voice.stopListening(); return; }
-                voice.startListening((res) => {
+                voice.startListening((res: VoiceCommandResult) => {
                   setVoiceDraft(res.rawText);
                   if (res.section) setSection(res.section);
                   playSoundFx('guide');
