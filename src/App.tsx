@@ -13,7 +13,7 @@ import { toCentimes, fromCentimes, fmtDZD as rawFmtDZD, todayStr, fmtDateTime, l
 function fmtDZD(centimes: number): string {
   const s = rawFmtDZD(centimes);
   const clean = s.replace(/دج/g, '').trim();
-  return `دج ${clean}`;
+  return `${clean} دج`;
 }
 import { formatAmountInput, handleAmountInputChange } from './lib/amountInput';
 import { computeItemStats, sumStats, sortItemsOfficialOrder, sortChaptersOfficialOrder, computeDistributionSummary } from './lib/calc';
@@ -1046,60 +1046,6 @@ function Shell({ theme, institutionId, institutions, activeInstitution, onSwitch
               )}
               <h2 className="font-head font-black text-lg sm:text-xl tracking-wide text-[#0c4a73] dark:text-[#7dd3fc] truncate">{nav.find(n => n[0] === section)?.[1]}</h2>
             </div>
-            {section === 'dashboard' && canWrite && (
-              <button type="button" onClick={() => setQuickExpenseOpen(true)} title="نفقة سريعة" aria-label="نفقة سريعة"
-                className="mr-auto flex items-center gap-1.5 shrink-0 h-10 rounded-xl border-2 border-dashed border-[#0ea5e9] bg-[#eaf7ff] dark:bg-[#0c2338] text-[#0369a1] dark:text-[#7dd3fc] font-head font-extrabold text-[13px] sm:text-[14px] px-3 hover:bg-[#d9f0fd] dark:hover:bg-[#123049] transition-colors">
-                <QuickExpenseIcon size={16} /> <span className="whitespace-nowrap">نفقة سريعة</span>
-              </button>
-            )}
-            {section === 'revenues' && canWrite && (
-              <button type="button" onClick={() => setRevenueModalSignal(n => n + 1)} title="تسجيل إيراد" aria-label="تسجيل إيراد"
-                className="mr-auto flex items-center gap-1.5 shrink-0 h-10 rounded-xl border-2 border-dashed border-[#0ea5e9] bg-[#eaf7ff] dark:bg-[#0c2338] text-[#0369a1] dark:text-[#7dd3fc] font-head font-extrabold text-[13px] sm:text-[14px] px-3 hover:bg-[#d9f0fd] dark:hover:bg-[#123049] transition-colors">
-                <Plus size={16} /> <span className="whitespace-nowrap">تسجيل إيراد</span>
-              </button>
-            )}
-            {section === 'expenses' && canWrite && (
-              <button type="button" onClick={() => setExpenseModalSignal(n => n + 1)} title="تسجيل نفقة" aria-label="تسجيل نفقة"
-                className="mr-auto flex items-center gap-1.5 shrink-0 h-10 rounded-xl border-2 border-dashed border-[#0ea5e9] bg-[#eaf7ff] dark:bg-[#0c2338] text-[#0369a1] dark:text-[#7dd3fc] font-head font-extrabold text-[13px] sm:text-[14px] px-3 hover:bg-[#d9f0fd] dark:hover:bg-[#123049] transition-colors">
-                <Plus size={16} /> <span className="whitespace-nowrap">تسجيل نفقة</span>
-              </button>
-            )}
-            {section === 'transfers' && canWrite && (
-              <button type="button" onClick={() => setTransferModalSignal(n => n + 1)} title="تسجيل تحويل" aria-label="تسجيل تحويل"
-                className="mr-auto flex items-center gap-1.5 shrink-0 h-10 rounded-xl border-2 border-dashed border-[#0ea5e9] bg-[#eaf7ff] dark:bg-[#0c2338] text-[#0369a1] dark:text-[#7dd3fc] font-head font-extrabold text-[13px] sm:text-[14px] px-3 hover:bg-[#d9f0fd] dark:hover:bg-[#123049] transition-colors">
-                <Plus size={16} /> <span className="whitespace-nowrap">تسجيل تحويل</span>
-              </button>
-            )}
-            {section === 'credits' && canWrite && (
-              <button type="button" onClick={() => setAllocModalSignal(n => n + 1)} title="تسجيل تخصيص" aria-label="تسجيل تخصيص"
-                className="mr-auto flex items-center gap-1.5 shrink-0 h-10 rounded-xl border-2 border-dashed border-[#0ea5e9] bg-[#eaf7ff] dark:bg-[#0c2338] text-[#0369a1] dark:text-[#7dd3fc] font-head font-extrabold text-[13px] sm:text-[14px] px-3 hover:bg-[#d9f0fd] dark:hover:bg-[#123049] transition-colors">
-                <Plus size={16} /> <span className="whitespace-nowrap">تسجيل تخصيص</span>
-              </button>
-            )}
-            {section === 'classification' && canWrite && (
-              <div className="mr-auto flex items-center gap-1.5 shrink-0 flex-wrap">
-                <button type="button" onClick={() => setChapterModalSignal(n => n + 1)} title="باب جديد" aria-label="باب جديد"
-                  className="flex items-center gap-1.5 shrink-0 h-10 rounded-xl border-2 border-dashed border-[#0ea5e9] bg-[#eaf7ff] dark:bg-[#0c2338] text-[#0369a1] dark:text-[#7dd3fc] font-head font-extrabold text-[13px] sm:text-[14px] px-3 hover:bg-[#d9f0fd] dark:hover:bg-[#123049] transition-colors">
-                  <Plus size={16} /> <span className="whitespace-nowrap">باب جديد</span>
-                </button>
-                <button type="button" onClick={() => setItemModalSignal(n => n + 1)} title="مادة جديدة" aria-label="مادة جديدة"
-                  className="flex items-center gap-1.5 shrink-0 h-10 rounded-xl border-2 border-dashed border-[#0ea5e9] bg-[#eaf7ff] dark:bg-[#0c2338] text-[#0369a1] dark:text-[#7dd3fc] font-head font-extrabold text-[13px] sm:text-[14px] px-3 hover:bg-[#d9f0fd] dark:hover:bg-[#123049] transition-colors">
-                  <Plus size={16} /> <span className="whitespace-nowrap">مادة جديدة</span>
-                </button>
-              </div>
-            )}
-            {section === 'years' && canWrite && (
-              <button type="button" onClick={() => setYearModalSignal(n => n + 1)} title="سنة مالية جديدة" aria-label="سنة مالية جديدة"
-                className="mr-auto flex items-center gap-1.5 shrink-0 h-10 rounded-xl border-2 border-dashed border-[#0ea5e9] bg-[#eaf7ff] dark:bg-[#0c2338] text-[#0369a1] dark:text-[#7dd3fc] font-head font-extrabold text-[13px] sm:text-[14px] px-3 hover:bg-[#d9f0fd] dark:hover:bg-[#123049] transition-colors">
-                <Plus size={16} /> <span className="whitespace-nowrap">سنة مالية جديدة</span>
-              </button>
-            )}
-            {section === 'institutions' && canWrite && (
-              <button type="button" onClick={() => setInstitutionModalSignal(n => n + 1)} title="مؤسسة جديدة" aria-label="مؤسسة جديدة"
-                className="mr-auto flex items-center gap-1.5 shrink-0 h-10 rounded-xl border-2 border-dashed border-[#0ea5e9] bg-[#eaf7ff] dark:bg-[#0c2338] text-[#0369a1] dark:text-[#7dd3fc] font-head font-extrabold text-[13px] sm:text-[14px] px-3 hover:bg-[#d9f0fd] dark:hover:bg-[#123049] transition-colors">
-                <Plus size={16} /> <span className="whitespace-nowrap">مؤسسة جديدة</span>
-              </button>
-            )}
             {offline && <span className="flex items-center gap-1 bg-amber-100 text-amber-800 text-xs font-bold rounded-lg px-2 py-1"><WifiOff size={14} />دون اتصال — البيانات المعروضة من الحفظ المحلي</span>}
             {!canWrite && <span className="flex items-center gap-1 bg-gray-100 text-xs font-bold rounded-lg px-2 py-1"><Eye size={14} />اطلاع فقط</span>}
           </div>
@@ -1118,7 +1064,7 @@ function Shell({ theme, institutionId, institutions, activeInstitution, onSwitch
             <p className="text-gray-500">حدث خطأ غير متوقع أثناء القراءة من قاعدة البيانات المحلية على هذا الجهاز. جرّب تحديث الصفحة، أو بدّل إلى مؤسسة أخرى.</p>
             <button className="btn-s" onClick={onClearInstitution}><Repeat size={16} className="inline" /> تبديل المؤسسة</button>
           </div>
-        ) : loading && !state ? <PageSkeleton /> : !year ? (
+        ) : loading && !state ? <PageSkeleton /> : !year && section !== 'years' ? (
           <div className="card p-8 text-center"><p className="font-bold mb-3">لا توجد سنة مالية بعد. أنشئ سنة مالية للبدء.</p>{canWrite && <button className="btn-p" onClick={() => setSection('years')}>الانتقال إلى السنوات المالية</button>}</div>
         ) : <>
           {section === 'dashboard' && <Dashboard ctx={ctx} go={setSection} />}
@@ -1134,6 +1080,55 @@ function Shell({ theme, institutionId, institutions, activeInstitution, onSwitch
           {section === 'institutions' && <InstitutionsPage ctx={ctx} openModalSignal={institutionModalSignal} />}
           {section === 'settings' && <SettingsPage ctx={ctx} />}
         </>}
+        {canWrite && (year || section === 'years') && (
+          <div className="no-print fixed top-16 left-3 z-20 flex items-center gap-1.5 flex-wrap max-w-[calc(100vw-1.5rem)]">
+          {section === 'dashboard' && (
+            <button type="button" onClick={() => setQuickExpenseOpen(true)} title="نفقة سريعة" aria-label="نفقة سريعة" className="flex items-center gap-1.5 shrink-0 h-10 rounded-xl border-2 border-dashed border-[#0ea5e9] bg-[#eaf7ff]/95 dark:bg-[#0c2338]/95 text-[#0369a1] dark:text-[#7dd3fc] font-head font-extrabold text-[13px] sm:text-[14px] px-3 shadow-lg backdrop-blur-sm">
+              <QuickExpenseIcon size={16} /> <span className="whitespace-nowrap">نفقة سريعة</span>
+            </button>
+          )}
+          {section === 'revenues' && (
+            <button type="button" onClick={() => setRevenueModalSignal(n => n + 1)} title="تسجيل إيراد" aria-label="تسجيل إيراد" className="flex items-center gap-1.5 shrink-0 h-10 rounded-xl border-2 border-dashed border-[#0ea5e9] bg-[#eaf7ff]/95 dark:bg-[#0c2338]/95 text-[#0369a1] dark:text-[#7dd3fc] font-head font-extrabold text-[13px] sm:text-[14px] px-3 shadow-lg backdrop-blur-sm">
+              <Plus size={16} /> <span className="whitespace-nowrap">تسجيل إيراد</span>
+            </button>
+          )}
+          {section === 'expenses' && (
+            <button type="button" onClick={() => setExpenseModalSignal(n => n + 1)} title="تسجيل نفقة" aria-label="تسجيل نفقة" className="flex items-center gap-1.5 shrink-0 h-10 rounded-xl border-2 border-dashed border-[#0ea5e9] bg-[#eaf7ff]/95 dark:bg-[#0c2338]/95 text-[#0369a1] dark:text-[#7dd3fc] font-head font-extrabold text-[13px] sm:text-[14px] px-3 shadow-lg backdrop-blur-sm">
+              <Plus size={16} /> <span className="whitespace-nowrap">تسجيل نفقة</span>
+            </button>
+          )}
+          {section === 'transfers' && (
+            <button type="button" onClick={() => setTransferModalSignal(n => n + 1)} title="تسجيل تحويل" aria-label="تسجيل تحويل" className="flex items-center gap-1.5 shrink-0 h-10 rounded-xl border-2 border-dashed border-[#0ea5e9] bg-[#eaf7ff]/95 dark:bg-[#0c2338]/95 text-[#0369a1] dark:text-[#7dd3fc] font-head font-extrabold text-[13px] sm:text-[14px] px-3 shadow-lg backdrop-blur-sm">
+              <Plus size={16} /> <span className="whitespace-nowrap">تسجيل تحويل</span>
+            </button>
+          )}
+          {section === 'credits' && (
+            <button type="button" onClick={() => setAllocModalSignal(n => n + 1)} title="تسجيل تخصيص" aria-label="تسجيل تخصيص" className="flex items-center gap-1.5 shrink-0 h-10 rounded-xl border-2 border-dashed border-[#0ea5e9] bg-[#eaf7ff]/95 dark:bg-[#0c2338]/95 text-[#0369a1] dark:text-[#7dd3fc] font-head font-extrabold text-[13px] sm:text-[14px] px-3 shadow-lg backdrop-blur-sm">
+              <Plus size={16} /> <span className="whitespace-nowrap">تسجيل تخصيص</span>
+            </button>
+          )}
+          {section === 'classification' && (
+            <>
+            <button type="button" onClick={() => setChapterModalSignal(n => n + 1)} title="باب جديد" aria-label="باب جديد" className="flex items-center gap-1.5 shrink-0 h-10 rounded-xl border-2 border-dashed border-[#0ea5e9] bg-[#eaf7ff]/95 dark:bg-[#0c2338]/95 text-[#0369a1] dark:text-[#7dd3fc] font-head font-extrabold text-[13px] sm:text-[14px] px-3 shadow-lg backdrop-blur-sm">
+              <Plus size={16} /> <span className="whitespace-nowrap">باب جديد</span>
+            </button>
+            <button type="button" onClick={() => setItemModalSignal(n => n + 1)} title="مادة جديدة" aria-label="مادة جديدة" className="flex items-center gap-1.5 shrink-0 h-10 rounded-xl border-2 border-dashed border-[#0ea5e9] bg-[#eaf7ff]/95 dark:bg-[#0c2338]/95 text-[#0369a1] dark:text-[#7dd3fc] font-head font-extrabold text-[13px] sm:text-[14px] px-3 shadow-lg backdrop-blur-sm">
+              <Plus size={16} /> <span className="whitespace-nowrap">مادة جديدة</span>
+            </button>
+            </>
+          )}
+          {section === 'years' && (
+            <button type="button" onClick={() => setYearModalSignal(n => n + 1)} title="سنة مالية جديدة" aria-label="سنة مالية جديدة" className="flex items-center gap-1.5 shrink-0 h-10 rounded-xl border-2 border-dashed border-[#0ea5e9] bg-[#eaf7ff]/95 dark:bg-[#0c2338]/95 text-[#0369a1] dark:text-[#7dd3fc] font-head font-extrabold text-[13px] sm:text-[14px] px-3 shadow-lg backdrop-blur-sm">
+              <Plus size={16} /> <span className="whitespace-nowrap">سنة مالية جديدة</span>
+            </button>
+          )}
+          {section === 'institutions' && (
+            <button type="button" onClick={() => setInstitutionModalSignal(n => n + 1)} title="مؤسسة جديدة" aria-label="مؤسسة جديدة" className="flex items-center gap-1.5 shrink-0 h-10 rounded-xl border-2 border-dashed border-[#0ea5e9] bg-[#eaf7ff]/95 dark:bg-[#0c2338]/95 text-[#0369a1] dark:text-[#7dd3fc] font-head font-extrabold text-[13px] sm:text-[14px] px-3 shadow-lg backdrop-blur-sm">
+              <Plus size={16} /> <span className="whitespace-nowrap">مؤسسة جديدة</span>
+            </button>
+          )}
+          </div>
+        )}
         <footer className="text-center text-[12px] text-gray-400 mt-6 no-print">تطبيق مساعد على التسيير والمتابعة المالية — لا يعوّض النصوص القانونية والتنظيمية ولا المحاسبة الرسمية. المبالغ بالدينار الجزائري (DZD) محفوظة داخلياً بالسنتيم.</footer>
       </main>
       {/* البند 3: على الهاتف، شريط التنقّل السفلي الجديد يغطي أسفل الشاشة — فتُرفع رسالة التأكيد
