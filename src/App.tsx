@@ -1052,7 +1052,7 @@ function Shell({ theme, institutionId, institutions, activeInstitution, onSwitch
           </div>
         </header>
         {canWrite && (year || section === 'years') && (
-          <div className={`no-print sticky top-2 z-20 ml-2.5 mr-auto w-fit flex items-center gap-1.5 ${['credits', 'classification', 'years', 'institutions'].includes(section) ? 'mb-3' : '-mt-[62px] mb-[22px]'}`}>
+          <div className="no-print mb-3 ml-2.5 mr-auto w-fit max-w-full flex flex-wrap items-center gap-1.5">
           {year && section !== 'expenses' && (
             <button type="button" onClick={() => setQuickExpenseOpen(true)} title="نفقة سريعة" aria-label="نفقة سريعة" className="flex items-center justify-center gap-1.5 shrink-0 h-10 min-w-10 rounded-xl border-2 border-dashed border-[#0ea5e9] bg-[#eaf7ff]/95 dark:bg-[#0c2338]/95 text-[#0369a1] dark:text-[#7dd3fc] font-head font-extrabold text-[13px] px-2.5 shadow-lg backdrop-blur-sm">
               <QuickExpenseIcon size={16} />{section === 'dashboard' && <span className="whitespace-nowrap">نفقة سريعة</span>}
@@ -1758,8 +1758,8 @@ function PupilRevenueCard({ ctx }: any) {
   };
   return (
     <div className="no-print rounded-2xl border-2 border-[#0ea5e9] p-3 space-y-3">
-      <button type="button" onClick={() => setOpen(!open)} className="w-full flex justify-between gap-2 font-head font-extrabold">
-        <span>حساب الإيرادات (العدد × التعريفة)</span><span>{fmtDZD(r.total)}</span>
+      <button type="button" onClick={() => setOpen(!open)} className="w-full flex flex-col items-center gap-1 font-head font-extrabold">
+        <span>حساب الإيرادات (العدد × التعريفة)</span><span className="whitespace-nowrap">{fmtDZD(r.total)}</span>
       </button>
       {open && <>
         <div className="grid grid-cols-2 gap-2">
@@ -1856,7 +1856,7 @@ function Revenues({ ctx, openModalSignal }: any) {
     <div className="card p-4 print-area">
       <div className="flex flex-wrap gap-2 items-center mb-3 no-print">
         <h3 className="font-head font-extrabold ml-auto">تفاصيل الأبواب والمواد — الإيرادات — {ctx.year.label}</h3>
-        <div className="flex items-center gap-1 border rounded-xl px-2"><Search size={16} className="text-gray-400" /><input className="py-2 outline-none" placeholder="بحث برقم الباب أو التسمية" value={chQ} onChange={e => setChQ(e.target.value)} /></div>
+        <div className="flex items-center gap-1 border rounded-xl px-2"><Search size={16} className="text-gray-400" /><input className="py-2 outline-none" placeholder="بحث بالرقم أو الاسم" value={chQ} onChange={e => setChQ(e.target.value)} /></div>
         {hasRevChTransfers && (
           <button type="button" className="btn-s !py-1 !px-2 text-[12px]" onClick={() => setShowChTransfers(!showChTransfers)}>
             {showChTransfers ? <EyeOff size={12} className="inline" /> : <Eye size={12} className="inline" />} {showChTransfers ? 'إخفاء' : 'إظهار'} تحويل (+)/(-)
@@ -2086,6 +2086,7 @@ function Expenses({ ctx, openModalSignal }: any) {
   }).sort((a: any, b: any) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
   const blank = () => ({ item_id: '', subject: '', beneficiary: '', amount: '', committed: '', liquidated: '0', mandated: '0', paid: '0', stage: 'commitment', document_ref: '', notes: '', expense_date: todayStr(), reason: '', overrideReason: '', payment_order_number: '', treasury_check_number: '', reminder_offset_days: 0 });
   const openNew = () => { setErr(''); setStep(1); setForm(blank()); };
+  const [payItemId, setPayItemId] = useState<number | null>(null);
   const lastSignal = useRef(openModalSignal);
   useEffect(() => {
     if (openModalSignal !== lastSignal.current) {
@@ -2128,7 +2129,7 @@ function Expenses({ ctx, openModalSignal }: any) {
     <div className="card p-4 print-area">
       <div className="flex flex-wrap gap-2 items-center mb-3 no-print">
         <h3 className="font-head font-extrabold ml-auto">تفاصيل الأبواب والمواد — النفقات — {ctx.year.label}</h3>
-        <div className="flex items-center gap-1 border rounded-xl px-2"><Search size={16} className="text-gray-400" /><input className="py-2 outline-none" placeholder="بحث برقم الباب أو التسمية" value={chQ} onChange={e => setChQ(e.target.value)} /></div>
+        <div className="flex items-center gap-1 border rounded-xl px-2"><Search size={16} className="text-gray-400" /><input className="py-2 outline-none" placeholder="بحث بالرقم أو الاسم" value={chQ} onChange={e => setChQ(e.target.value)} /></div>
         <button type="button" className="btn-s text-[12px]" onClick={() => setShowChCommitted(!showChCommitted)}>
           {showChCommitted ? <EyeOff size={13} className="inline" /> : <Eye size={13} className="inline" />} {showChCommitted ? 'إخفاء الملتزم به (تقديري)' : 'إظهار الملتزم به (تقديري)'}
         </button>
@@ -2160,7 +2161,7 @@ function Expenses({ ctx, openModalSignal }: any) {
               {its.map((i: any) => { const st = ctx.statsByItem.get(i.id); const r = showChCommitted ? st.governingRemaining : st.governingConfirmedRemaining; const p = showChCommitted ? st.governingPct : st.governingConfirmedPct;
                 return <ItemSubCard key={i.id} code={i.code} title={i.title} credit={st.governingCredit} achieved={showChCommitted ? st.committed : st.paid} achievedLabel={showChCommitted ? 'ملتزم' : 'مدفوع'} remaining={r} pct={p} actions={ctx.canWrite && i.is_active !== false && i.is_active !== 0 ? <>
                   <button type="button" onClick={() => ctx.goAllocate(i.id)} className="flex-1 h-10 flex items-center justify-center gap-1 rounded-xl border border-emerald-600 text-emerald-700 dark:text-emerald-300 font-bold text-[13px]">✏️ تخصيص</button>
-                  <button type="button" onClick={() => { setErr(''); setStep(1); setForm({ ...blank(), item_id: i.id }); }} className="flex-1 h-10 flex items-center justify-center gap-1 rounded-xl bg-emerald-600 text-white font-bold text-[13px]"><Plus size={15} /> صرف نفقة</button>
+                  <button type="button" onClick={() => setPayItemId(i.id)} className="flex-1 h-10 flex items-center justify-center gap-1 rounded-xl bg-emerald-600 text-white font-bold text-[13px]"><Plus size={15} /> صرف نفقة</button>
                 </> : null} />;
               })}
               {its.length === 0 && <p className="text-center text-gray-400 text-[12.5px] py-2 col-span-2">لا مواد في هذا الباب بعد.</p>}
@@ -2270,6 +2271,7 @@ function Expenses({ ctx, openModalSignal }: any) {
       })}
     </div>
 
+    {payItemId && <QuickExpenseModal ctx={ctx} lockedItemId={payItemId} onClose={() => setPayItemId(null)} />}
     {form && <Modal wide title={form.id ? 'تعديل النفقة' : step === 1 ? 'تسجيل نفقة — إدخال البيانات' : 'مراجعة النفقة قبل التسجيل'} onClose={() => setForm(null)}>
       {step === 1 ? <div className="space-y-3">
         <ItemSelect ctx={ctx} budgetType="expense" label="المادة (نفقات)" value={form.item_id} onChange={(v: number) => setForm({ ...form, item_id: v })} useGoverningBalance />
@@ -2351,8 +2353,8 @@ function Expenses({ ctx, openModalSignal }: any) {
 // إلى واجهة النفقات الكاملة — لكنها تستعمل نفس نقطة النهاية (/api/expenses) ونفس قواعد التحقق
 // وحساب الرصيد (itemStats.governingRemaining) وآلية تجاوز الاعتماد المعتمدة هناك تماماً، دون أي
 // نظام تسجيل أو تحقق منفصل. تُحدَّث كل الأرصدة والمؤشرات فوراً عبر ctx.refresh() بعد الحفظ.
-function QuickExpenseModal({ ctx, onClose }: any) {
-  const [form, setForm] = useState<any>({ item_id: '', amount: '', expense_date: todayStr(), subject: '', beneficiary: '', document_ref: '', payment_order_number: '', treasury_check_number: '', reminder_offset_days: 0, overrideReason: '' });
+function QuickExpenseModal({ ctx, onClose, lockedItemId }: any) {
+  const [form, setForm] = useState<any>({ item_id: lockedItemId || '', amount: '', expense_date: todayStr(), subject: '', beneficiary: '', document_ref: '', payment_order_number: '', treasury_check_number: '', reminder_offset_days: 0, overrideReason: '' });
   const [err, setErr] = useState(''); const [busy, setBusy] = useState(false);
   const [overdraftFlash, setOverdraftFlash] = useState<any>(null);
   const item = form.item_id ? ctx.items.find((i: any) => i.id === Number(form.item_id)) : null;
@@ -2368,6 +2370,7 @@ function QuickExpenseModal({ ctx, onClose }: any) {
   const save = async () => {
     setErr('');
     if (!form.item_id || !form.expense_date) { setErr('باب ومادة النفقة والتاريخ حقول إجبارية'); return; }
+    if (lockedItemId && !form.subject.trim()) { setErr('اكتب موضوع النفقة'); return; }
     if (amountC <= 0) { setErr('المبلغ يجب أن يكون موجباً'); return; }
     if (isOverdraft) {
       setOverdraftFlash({ itemLabel: item ? `${item.code} — ${item.title}` : '', overdraftAmount });
@@ -2393,6 +2396,30 @@ function QuickExpenseModal({ ctx, onClose }: any) {
       onClose();
     } catch (e: any) { setErr(e.message); } finally { setBusy(false); }
   };
+  if (lockedItemId) {
+    const chapter = ctx.chapters.find((c: any) => c.id === item?.chapter_id);
+    return <>
+      <Modal title="صرف نفقة" onClose={onClose}>
+        <div className="space-y-3">
+          <div className="rounded-xl border-2 border-emerald-600 p-3 text-[13px] font-bold space-y-1">
+            <p>🔒 الباب: {chapter ? `${chapter.code} — ${chapter.title}` : ''}</p>
+            <p>🔒 المادة: {item ? `${item.code} — ${item.title}` : ''}</p>
+            {itemStats && <p>الرصيد المتاح: <span className={`num ${itemStats.governingRemaining < 0 ? 'text-red-600' : ''}`}>{fmtDZD(itemStats.governingRemaining)}</span></p>}
+          </div>
+          <div><label className="lbl">موضوع النفقة *</label><input className="inp" value={form.subject} onChange={e => setForm({ ...form, subject: e.target.value })} /></div>
+          <div><label className="lbl">المبلغ (دج) *</label><input className="inp num" inputMode="decimal" value={form.amount} onChange={e => handleAmountInputChange(e, v => setForm({ ...form, amount: v }))} /></div>
+          <div><label className="lbl">التاريخ *</label><input className="inp" type="date" value={form.expense_date} onChange={e => setForm({ ...form, expense_date: e.target.value })} /></div>
+          {isOverdraft && <div className="rounded-xl border-2 border-red-400 p-3 text-[13px] space-y-1">
+            <p className="font-bold text-red-600">تجاوز الرصيد المتاح بمقدار {fmtDZD(overdraftAmount)}</p>
+            {ctx.isAdmin && <><label className="lbl">مبرر التجاوز *</label><textarea className="inp" rows={2} value={form.overrideReason} onChange={e => setForm({ ...form, overrideReason: e.target.value })} /></>}
+          </div>}
+          {err && <p className="text-red-600 text-sm font-bold">{err}</p>}
+          <button className="btn-p w-full" disabled={busy || (isOverdraft && (!ctx.isAdmin || !form.overrideReason.trim()))} onClick={save}>{busy ? 'جارٍ الحفظ...' : 'حفظ'}</button>
+        </div>
+      </Modal>
+      <OverdraftFlashOverlay flash={overdraftFlash} onClose={() => setOverdraftFlash(null)} />
+    </>;
+  }
   return <>
     <Modal title="نفقة سريعة" onClose={onClose}>
       <div className="space-y-3">
