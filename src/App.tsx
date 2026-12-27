@@ -2097,16 +2097,16 @@ function Expenses({ ctx, openModalSignal }: any) {
   const openEdit = (e: any) => { setErr(''); setStep(1); setDetailId(null); setForm({ ...e, amount: formatAmountInput(fromCentimes(e.amount_centimes)), committed: formatAmountInput(fromCentimes(e.committed_centimes)), liquidated: formatAmountInput(fromCentimes(e.liquidated_centimes)), mandated: formatAmountInput(fromCentimes(e.mandated_centimes)), paid: formatAmountInput(fromCentimes(e.paid_centimes)), reason: '', overrideReason: '' }); };
   const validateLocal = () => {
     if (!form.item_id || !form.subject.trim() || !form.expense_date) return 'المادة وموضوع النفقة والتاريخ الفعلي إجبارية';
-    const amt = toCentimes(form.amount), com = toCentimes(form.committed || form.amount), liq = toCentimes(form.liquidated), man = toCentimes(form.mandated), paid = toCentimes(form.paid);
+    const amt = toCentimes(form.amount);
     if (amt <= 0) return 'المبلغ يجب أن يكون موجباً';
-    if (com > amt) return 'الملتزم به لا يتجاوز مبلغ النفقة'; if (liq > com) return 'المصفّى لا يتجاوز الملتزم به'; if (man > liq) return 'المأمور بصرفه لا يتجاوز المصفّى'; if (paid > man) return 'المدفوع لا يتجاوز المأمور بصرفه';
+    
     return '';
   };
   const save = async () => {
     setBusy(true); setErr('');
     try {
       const willOverride = !!form.overrideReason.trim();
-      const payload: any = { item_id: form.item_id, subject: form.subject, beneficiary: form.beneficiary, amount_centimes: toCentimes(form.amount), committed_centimes: toCentimes(form.committed || form.amount), liquidated_centimes: toCentimes(form.liquidated), mandated_centimes: toCentimes(form.mandated), paid_centimes: toCentimes(form.paid), stage: form.stage, document_ref: form.document_ref, notes: form.notes, expense_date: form.expense_date, allow_overdraft: !!ctx.settings.allowOverdraft || willOverride, override_reason: form.overrideReason || undefined };
+      const payload: any = { item_id: form.item_id, subject: form.subject, beneficiary: form.beneficiary, amount_centimes: toCentimes(form.amount), committed_centimes: toCentimes(form.amount), liquidated_centimes: toCentimes(form.amount), mandated_centimes: toCentimes(form.amount), paid_centimes: toCentimes(form.amount), stage: 'payment', document_ref: form.document_ref, notes: form.notes, expense_date: form.expense_date, allow_overdraft: !!ctx.settings.allowOverdraft || willOverride, override_reason: form.overrideReason || undefined };
       if (form.id) { if (!form.reason) throw new Error('سبب التعديل إجباري'); await api('/api/expenses', { method: 'PUT', body: JSON.stringify({ id: form.id, ...payload, reason: form.reason }) }); ctx.notify('تم تعديل النفقة وإعادة حساب الأرصدة'); }
       else { await api('/api/expenses', { method: 'POST', body: JSON.stringify({ ...payload, source: 'full', payment_order_number: form.payment_order_number, treasury_check_number: form.treasury_check_number, reminder_offset_days: form.reminder_offset_days }) }); ctx.notify('تم تسجيل النفقة بعد التأكيد'); }
       setForm(null); await ctx.refresh();
@@ -2114,7 +2114,7 @@ function Expenses({ ctx, openModalSignal }: any) {
   };
   const item = form ? ctx.items.find((i: any) => i.id === Number(form.item_id)) : null;
   const itemStats = item ? ctx.statsByItem.get(item.id) : null;
-  const newCommitted = form ? toCentimes(form.committed || form.amount) : 0;
+  const newCommitted = form ? toCentimes(form.amount) : 0;
   const isOverdraft = itemStats ? newCommitted > itemStats.governingRemaining : false;
   const overdraftAmount = itemStats ? newCommitted - itemStats.governingRemaining : 0;
   const detailExpense = detailId ? ctx.expenses.find((e: any) => e.id === detailId) : null;
@@ -2292,12 +2292,7 @@ function Expenses({ ctx, openModalSignal }: any) {
           <div><label className="lbl">رقم الفاتورة / المرجع</label><input className="inp" value={form.document_ref} onChange={e => setForm({ ...form, document_ref: e.target.value })} /></div>
         </div>
         <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-          <div><label className="lbl">مبلغ النفقة (دج) *</label><input className="inp num" inputMode="decimal" value={form.amount} onChange={e => handleAmountInputChange(e, v => setForm({ ...form, amount: v, committed: form.committed === '' || form.committed === form.amount ? v : form.committed }))} /></div>
-          <div><label className="lbl">الملتزم به (دج)</label><input className="inp num" inputMode="decimal" value={form.committed} onChange={e => handleAmountInputChange(e, v => setForm({ ...form, committed: v }))} /></div>
-          <div><label className="lbl">المرحلة الحالية</label><select className="inp" value={form.stage} onChange={e => setForm({ ...form, stage: e.target.value })}>{Object.entries(STAGE_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></div>
-          <div><label className="lbl">المصفّى (دج)</label><input className="inp num" inputMode="decimal" value={form.liquidated} onChange={e => handleAmountInputChange(e, v => setForm({ ...form, liquidated: v }))} /></div>
-          <div><label className="lbl">المأمور بصرفه (دج)</label><input className="inp num" inputMode="decimal" value={form.mandated} onChange={e => handleAmountInputChange(e, v => setForm({ ...form, mandated: v }))} /></div>
-          <div><label className="lbl">المدفوع (دج)</label><input className="inp num" inputMode="decimal" value={form.paid} onChange={e => handleAmountInputChange(e, v => setForm({ ...form, paid: v }))} /></div>
+          <div><label className="lbl">مبلغ النفقة (دج) *</label><input className="inp num" inputMode="decimal" value={form.amount} onChange={e => handleAmountInputChange(e, v => setForm({ ...form, amount: v }))} /></div>
         </div>
         {similarExpense && <p className="text-[12px] bg-amber-50 border border-amber-200 text-amber-800 rounded-lg px-2.5 py-1.5 flex items-center gap-1"><ShieldAlert size={14} className="shrink-0" /> تنبيه: توجد نفقة أخرى بنفس المورد والمبلغ (#{similarExpense.id} بتاريخ {similarExpense.expense_date}) — تحقق من عدم التكرار قبل المتابعة. لا يمنع هذا التنبيه الحفظ.</p>}
         {!form.id && <div className="bg-sky-50 dark:bg-[#0c2338] border border-sky-200 dark:border-sky-900 rounded-xl p-3 space-y-2">
@@ -2321,7 +2316,7 @@ function Expenses({ ctx, openModalSignal }: any) {
       </div> : <div>
         <div className="bg-amber-50 border border-amber-200 rounded-xl p-3 text-sm mb-3">لم تُسجَّل النفقة بعد. تحقق من كل الحقول. لن يتم أي حفظ إلا بعد الضغط على «تأكيد التسجيل».</div>
         <table className="w-full text-sm"><tbody>
-          {[['الباب', item ? ctx.chName(item.chapter_id) : '—'], ['المادة', item ? `${ltrCode(item.code)} — ${item.title}` : '—'], ['الموضوع', form.subject], ['المورد/المستفيد', form.beneficiary || '—'], ['التاريخ الفعلي للنفقة', form.expense_date], ['تاريخ/وقت الإدراج', form.id ? fmtDateTime(form.created_at) + ' (الأصلي، لن يتغير)' : 'الآن عند التأكيد (تلقائي)'], ['مبلغ النفقة', fmtDZD(toCentimes(form.amount))], ['الملتزم به', fmtDZD(toCentimes(form.committed || form.amount))], ['المصفّى', fmtDZD(toCentimes(form.liquidated))], ['المأمور بصرفه', fmtDZD(toCentimes(form.mandated))], ['المدفوع', fmtDZD(toCentimes(form.paid))], ['المرحلة', STAGE_LABEL[form.stage]], ['مرجع الفاتورة', form.document_ref || '—'], ['ملاحظات', form.notes || '—'], ...(form.id ? [['سبب التعديل', form.reason || '⚠ ناقص']] : [])].map(([k, v]: any) => <tr key={k}><td className="font-bold w-44">{k}</td><td>{v}</td></tr>)}
+          {[['الباب', item ? ctx.chName(item.chapter_id) : '—'], ['المادة', item ? `${ltrCode(item.code)} — ${item.title}` : '—'], ['الموضوع', form.subject], ['المورد/المستفيد', form.beneficiary || '—'], ['التاريخ الفعلي للنفقة', form.expense_date], ['تاريخ/وقت الإدراج', form.id ? fmtDateTime(form.created_at) + ' (الأصلي، لن يتغير)' : 'الآن عند التأكيد (تلقائي)'], ['مبلغ النفقة', fmtDZD(toCentimes(form.amount))], ['مرجع الفاتورة', form.document_ref || '—'], ['ملاحظات', form.notes || '—'], ...(form.id ? [['سبب التعديل', form.reason || '⚠ ناقص']] : [])].map(([k, v]: any) => <tr key={k}><td className="font-bold w-44">{k}</td><td>{v}</td></tr>)}
         </tbody></table>
         {itemStats && <div className="mt-3">
           <p className="text-[13px]">أثرها: الرصيد المتبقي للمادة سيصبح <b className={`num ${itemStats.governingRemaining - newCommitted < 0 ? 'text-red-600' : ''}`}>{fmtDZD(itemStats.governingRemaining - newCommitted)}</b></p>
