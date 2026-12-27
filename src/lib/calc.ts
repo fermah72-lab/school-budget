@@ -148,11 +148,20 @@ export function computeDistributionSummary(revenueItemStats: ItemStats[], expens
 }
 
 // دوال مساعدة وفق المنشور الوزاري رقم 13/2026 المؤرخ في 15 فبراير 2026
+// تعريفات سنوية لكل تلميذ بالسنتيم (قابلة للتعديل من الواجهة) — تُراجع مع المنشور 13/2026
+export const DEFAULT_PUPIL_RATES = { stateBoarder: 2304000, stateHalf: 1260000, familyBoarder: 129600, familyHalf: 64800 };
+export type PupilRates = typeof DEFAULT_PUPIL_RATES;
+export interface PupilCounts { boarderGranted: number; boarderPaying: number; halfGranted: number; halfPaying: number; }
+
+export function computePupilRevenue(n: PupilCounts, r: PupilRates = DEFAULT_PUPIL_RATES) {
+  const state = (n.boarderGranted + n.boarderPaying) * r.stateBoarder + (n.halfGranted + n.halfPaying) * r.stateHalf;
+  const grants = n.boarderGranted * r.familyBoarder + n.halfGranted * r.familyHalf;
+  const families = n.boarderPaying * r.familyBoarder + n.halfPaying * r.familyHalf;
+  return { state, grants, families, total: state + grants + families };
+}
+
 export function calcCatering2026Centimes(boardersCount: number, halfBoardersCount: number): number {
-  const boarderRateCentimes = 3369600; // 33,696.00 دج
-  const halfBoarderRateCentimes = 1324800; // 13,248.00 دج
-  return (Math.max(0, Number(boardersCount) || 0) * boarderRateCentimes) +
-         (Math.max(0, Number(halfBoardersCount) || 0) * halfBoarderRateCentimes);
+  return computePupilRevenue({ boarderGranted: 0, boarderPaying: Math.max(0, Number(boardersCount) || 0), halfGranted: 0, halfPaying: Math.max(0, Number(halfBoardersCount) || 0) }).total;
 }
 
 // فحص نسبة التكاليف الملحقة (الباب 02) بشكل إرشادي مرن:
