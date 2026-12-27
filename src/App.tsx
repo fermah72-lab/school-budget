@@ -779,6 +779,7 @@ function Shell({ theme, institutionId, institutions, activeInstitution, onSwitch
   // «نفقة سريعة»: نافذة عامة يمكن فتحها من أي مكان في التطبيق (زر الشريط العلوي أو زر لوحة
   // القيادة)، عبر ctx.openQuickExpense — تستعمل نفس /api/expenses وقواعد التحقق المعتمدة.
   const [quickExpenseOpen, setQuickExpenseOpen] = useState(false);
+  const [allocPreset, setAllocPreset] = useState<number | null>(null);
   const [revenueModalSignal, setRevenueModalSignal] = useState(0);
   const [expenseModalSignal, setExpenseModalSignal] = useState(0);
   const [transferModalSignal, setTransferModalSignal] = useState(0);
@@ -862,7 +863,7 @@ function Shell({ theme, institutionId, institutions, activeInstitution, onSwitch
   const itName = (id: any) => { const i = items.find((x: any) => x.id === Number(id)); return i ? `${ltrCode(i.code)} — ${i.title}` : '—'; };
   const saveSettings = (s: any) => { setSettings(s); localStorage.setItem(SETTINGS_KEY, JSON.stringify(s)); };
 
-  const ctx: any = { state, refresh, notify, canWrite, isAdmin, profile, settings, saveSettings, year, chapters, items, revenues, expenses, transfers, allocations, creditDeclarations, revenuePool, expensePool, revenueDateUnification, councilMeetings, allocationMeetingLinks, meetingIdForAllocation, meetingById, allocationRevenueLinks, revenueLinkForAllocation, revenueAllocatedOut, statsByItem, chName, itName, institutionId, activeInstitution, institutions, onSwitchInstitution, refreshInstitutions, transferType, setTransferType, openQuickExpense: () => setQuickExpenseOpen(true), expensePaymentTracking, trackingForExpense, isDocComplete, incompletePaymentOrders, incompleteQuickPaymentOrders, go: setSection };
+  const ctx: any = { goAllocate: (itemId: number) => { setAllocPreset(itemId); setSection('credits'); }, state, refresh, notify, canWrite, isAdmin, profile, settings, saveSettings, year, chapters, items, revenues, expenses, transfers, allocations, creditDeclarations, revenuePool, expensePool, revenueDateUnification, councilMeetings, allocationMeetingLinks, meetingIdForAllocation, meetingById, allocationRevenueLinks, revenueLinkForAllocation, revenueAllocatedOut, statsByItem, chName, itName, institutionId, activeInstitution, institutions, onSwitchInstitution, refreshInstitutions, transferType, setTransferType, openQuickExpense: () => setQuickExpenseOpen(true), expensePaymentTracking, trackingForExpense, isDocComplete, incompletePaymentOrders, incompleteQuickPaymentOrders, go: setSection };
 
   // تذكيرات استكمال رقم حوالة الدفع: أفضل جهد ممكن ضمن حدود منصة الويب الحقيقية — بلا أي خدمة
   // دفع إشعارات خارجية (لا تتوفر بيانات اعتماد لذلك). عند استحقاق موعد التذكير المختار وقت تسجيل
@@ -1050,11 +1051,11 @@ function Shell({ theme, institutionId, institutions, activeInstitution, onSwitch
             {!canWrite && <span className="flex items-center gap-1 bg-gray-100 text-xs font-bold rounded-lg px-2 py-1"><Eye size={14} />اطلاع فقط</span>}
           </div>
         </header>
-        {canWrite && (year || section === 'years') && ['dashboard', 'revenues', 'expenses', 'transfers', 'credits', 'classification', 'years', 'institutions'].includes(section) && (
-          <div className={`no-print sticky top-2 z-20 ml-2.5 mr-auto w-fit flex items-center gap-1.5 ${['dashboard', 'revenues', 'expenses', 'transfers'].includes(section) ? '-mt-[62px] mb-[22px]' : 'mb-3'}`}>
-          {section === 'dashboard' && (
-            <button type="button" onClick={() => setQuickExpenseOpen(true)} title="نفقة سريعة" aria-label="نفقة سريعة" className="flex items-center gap-1.5 shrink-0 h-10 rounded-xl border-2 border-dashed border-[#0ea5e9] bg-[#eaf7ff]/95 dark:bg-[#0c2338]/95 text-[#0369a1] dark:text-[#7dd3fc] font-head font-extrabold text-[13px] sm:text-[14px] px-3 shadow-lg backdrop-blur-sm">
-              <QuickExpenseIcon size={16} /> <span className="whitespace-nowrap">نفقة سريعة</span>
+        {canWrite && (year || section === 'years') && (
+          <div className={`no-print sticky top-2 z-20 ml-2.5 mr-auto w-fit flex items-center gap-1.5 ${['credits', 'classification', 'years', 'institutions'].includes(section) ? 'mb-3' : '-mt-[62px] mb-[22px]'}`}>
+          {year && section !== 'expenses' && (
+            <button type="button" onClick={() => setQuickExpenseOpen(true)} title="نفقة سريعة" aria-label="نفقة سريعة" className="flex items-center justify-center gap-1.5 shrink-0 h-10 min-w-10 rounded-xl border-2 border-dashed border-[#0ea5e9] bg-[#eaf7ff]/95 dark:bg-[#0c2338]/95 text-[#0369a1] dark:text-[#7dd3fc] font-head font-extrabold text-[13px] px-2.5 shadow-lg backdrop-blur-sm">
+              <QuickExpenseIcon size={16} />{section === 'dashboard' && <span className="whitespace-nowrap">نفقة سريعة</span>}
             </button>
           )}
           {section === 'revenues' && (
@@ -1121,7 +1122,7 @@ function Shell({ theme, institutionId, institutions, activeInstitution, onSwitch
           {section === 'expenses' && <Expenses ctx={ctx} openModalSignal={expenseModalSignal} />}
           {section === 'transfers' && <Transfers ctx={ctx} openModalSignal={transferModalSignal} />}
           {section === 'classification' && <Classification ctx={ctx} openChapterSignal={chapterModalSignal} openItemSignal={itemModalSignal} />}
-          {section === 'credits' && <CreditsAllocations ctx={ctx} openModalSignal={allocModalSignal} />}
+          {section === 'credits' && <CreditsAllocations ctx={ctx} openModalSignal={allocModalSignal} presetItem={allocPreset} clearPreset={() => setAllocPreset(null)} />}
           {section === 'years' && <Years ctx={ctx} setYearId={setYearId} openModalSignal={yearModalSignal} />}
           {section === 'reports' && <Reports ctx={ctx} />}
           {section === 'audit' && <Audit ctx={ctx} />}
@@ -1279,6 +1280,33 @@ function MiniProgress({ pct }: { pct: number }) {
 
 // بطاقة فرعية لمادة واحدة داخل الباب: رقم المادة ورمزها واسمها، الاعتماد المخصَّص، المبلغ
 // المحصَّل/المصروف، الرصيد المتبقي، نسبة الإنجاز/الاستهلاك، وأزرار العمليات الخاصة بها.
+// ثلاثة مبالغ بألوان مختلفة — كل مبلغ لا ينقسم، وينزل إلى سطر جديد عند ضيق المكان
+function Amounts({ isRevenue, credit, achieved, achievedLabel, remaining }: any) {
+  const cell = (label: string, value: number, color: string) => (
+    <span className="whitespace-nowrap">
+      <span className="block text-[11.5px] font-bold text-gray-500 dark:text-gray-400">{label}</span>
+      <span className={`block font-head font-black num text-[13.5px] ${color}`}>{fmtDZD(value)}</span>
+    </span>
+  );
+  return (
+    <span className="flex flex-wrap justify-between gap-x-3 gap-y-1">
+      {cell(isRevenue ? 'المقدر' : 'الاعتماد', credit, 'text-[#10275a] dark:text-white')}
+      {cell(achievedLabel, achieved, isRevenue ? 'text-sky-600 dark:text-sky-400' : 'text-amber-600 dark:text-amber-400')}
+      {cell(isRevenue ? 'الباقي' : 'المتبقي', remaining, remaining < 0 ? 'text-red-600' : 'text-emerald-600 dark:text-emerald-400')}
+    </span>
+  );
+}
+
+function CardProgress({ isRevenue, credit, achieved, pct }: any) {
+  if (!isRevenue) return pct === undefined ? null : <MiniProgress pct={pct} />;
+  const value = credit > 0 ? Math.round((achieved / credit) * 100) : 0;
+  return (
+    <div className="h-2 rounded-full bg-sky-100 dark:bg-sky-950 overflow-hidden">
+      <div className="h-full rounded-full bg-sky-500" style={{ width: `${Math.min(100, Math.max(0, value))}%` }} />
+    </div>
+  );
+}
+
 function ItemSubCard({ code, title, isRevenue = false, credit, achieved, achievedLabel, remaining, pct, statusBadge, actions }: any) {
   return (
     <div className="rounded-xl border border-[#dce5f5] dark:border-[#1c2d4e] bg-[#f7fafe] dark:bg-[#0f1e38] p-3 space-y-2">
@@ -1286,15 +1314,8 @@ function ItemSubCard({ code, title, isRevenue = false, credit, achieved, achieve
         <p className="font-bold text-[13px] leading-snug inline-flex items-center flex-wrap gap-1">{ltrCode(code)} — {title}<LegalInfoButton code={code} budgetType={isRevenue ? 'revenue' : 'expense'} title={title} /></p>
         {statusBadge}
       </div>
-      <div className="grid grid-cols-3 gap-2 text-center">
-        <div><p className="text-[12px] font-bold text-gray-500">الاعتماد</p><p className="font-head font-black num text-[13px]">{fmtDZD(credit)}</p></div>
-        <div><p className="text-[12px] font-bold text-gray-500">{achievedLabel}</p><p className="font-head font-black num text-[13px] text-[#0369a1] dark:text-[#7dd3fc]">{fmtDZD(achieved)}</p></div>
-        <div><p className="text-[12px] font-bold text-gray-500">المتبقي</p><p className={`font-head font-black num text-[13px] ${remaining < 0 ? 'text-red-600' : ''}`}>{fmtDZD(remaining)}</p></div>
-      </div>
-      {/* البند 1: الشريط يُرسم فقط إذا وُصّلت نسبة فعلية (pct معرّفة) — شاشة الإيرادات تمررها الآن بلا pct إطلاقاً
-          (كانت تعرض 0% دائماً خطأً لأن نسبة استهلاك النفقات لا تنطبق على مواد الإيرادات)، دون
-          أي تأثير على شاشات النفقات أو متابعة الاعتمادات اللتي تمرّ pct حقيقياً كما كانت. */}
-      {pct !== undefined && <MiniProgress pct={pct} />}
+      <Amounts isRevenue={isRevenue} credit={credit} achieved={achieved} achievedLabel={achievedLabel} remaining={remaining} />
+      <CardProgress isRevenue={isRevenue} credit={credit} achieved={achieved} pct={pct} />
       {actions && <div className="flex flex-wrap gap-1 pt-1 no-print">{actions}</div>}
     </div>
   );
@@ -1304,21 +1325,23 @@ function ItemSubCard({ code, title, isRevenue = false, credit, achieved, achieve
 // مؤشر قابل للطي والتوسيع، ملخص مالي (الاعتماد، المحصَّل/المصروف، المتبقي)، وشريط تقدم. عند
 // التوسيع تظهر مواده كبطاقات فرعية (ItemSubCard) أسفلها.
 function ChapterCard({ code, title, isRevenue, isActive = true, credit, achieved, achievedLabel, remaining, pct, open, onToggle, children, extraHeader }: any) {
-  const Icon = isRevenue ? TrendingUp : TrendingDown;
+  const share = isRevenue ? (credit > 0 ? Math.round((achieved / credit) * 100) : 0) : pct;
+  const tone = isRevenue
+    ? { border: 'border-sky-300 dark:border-sky-900', bg: 'bg-sky-50 dark:bg-[#10233f]', box: 'bg-sky-500', pill: 'bg-sky-100 text-sky-700 dark:bg-sky-950 dark:text-sky-300' }
+    : { border: 'border-emerald-300 dark:border-emerald-900', bg: 'bg-emerald-50 dark:bg-[#0f2a2a]', box: 'bg-emerald-600', pill: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300' };
   return (
-    <div className={`rounded-2xl border overflow-hidden ${isActive ? 'border-[#cfdcf2] dark:border-[#24375c]' : 'border-[#e7edf8] opacity-60'}`}>
-      <button type="button" onClick={onToggle} className="w-full flex items-center gap-3 p-3 text-right bg-[#eaf1fb] dark:bg-[#142544] no-print">
-        <div className={`w-10 h-10 rounded-xl grid place-items-center shrink-0 text-white ${isRevenue ? 'bg-[#0ea5e9]' : 'bg-[#10275a]'}`}><Icon size={20} /></div>
-        <div className="flex-1 min-w-0">
-          <p className="font-head font-extrabold text-[14px] inline-flex items-center gap-1 max-w-full"><span className="truncate">{ltrCode(code)} — {title}{!isActive && ' (معطّل)'}</span><LegalInfoButton code={code} budgetType={isRevenue ? 'revenue' : 'expense'} title={title} /></p>
-          <p className="text-[12px] text-gray-500">{achievedLabel} {fmtDZD(achieved)} • المتبقي <span className={remaining < 0 ? 'text-red-600 font-bold' : ''}>{fmtDZD(remaining)}</span></p>
-        </div>
+    <div className={`rounded-2xl border overflow-hidden ${tone.border} ${isActive ? '' : 'opacity-60'}`}>
+      <button type="button" onClick={onToggle} className={`w-full block p-3 space-y-2.5 text-right no-print ${tone.bg}`}>
+        <span className="flex items-center gap-2">
+          <span className={`w-11 h-11 rounded-xl grid place-items-center shrink-0 text-white font-head font-black num text-[15px] ${tone.box}`}>{ltrCode(code)}</span>
+          <span className="flex-1 min-w-0 font-head font-extrabold text-[14px] leading-snug">{title}{!isActive && ' (معطّل)'} <LegalInfoButton code={code} budgetType={isRevenue ? 'revenue' : 'expense'} title={title} /></span>
+          {share !== undefined && <span className={`shrink-0 rounded-full px-2 py-0.5 text-[12px] font-bold num ${tone.pill}`}>{share}%</span>}
+          <ChevronDown size={18} className={`shrink-0 text-gray-500 transition-transform ${open ? 'rotate-180' : ''}`} />
+        </span>
         {extraHeader}
-        <span className="font-head font-black num text-[14px] shrink-0 hidden sm:block">{fmtDZD(credit)}</span>
-        <ChevronDown size={18} className={`shrink-0 text-gray-500 transition-transform ${open ? 'rotate-180' : ''}`} />
+        <Amounts isRevenue={isRevenue} credit={credit} achieved={achieved} achievedLabel={achievedLabel} remaining={remaining} />
+        <span className="block"><CardProgress isRevenue={isRevenue} credit={credit} achieved={achieved} pct={pct} /></span>
       </button>
-      {/* البند 1: نفس المنطق — شريط التقدم ونسبته في نسخة الطباعة يُعرضان فقط إذا وُصّلت pct فعلياً. */}
-      {pct !== undefined && <div className="px-3 pt-2 pb-3 no-print"><MiniProgress pct={pct} /></div>}
       <div className="hidden print:block font-bold px-3 py-2">{ltrCode(code)} — {title} — الاعتماد: {fmtDZD(credit)} — {achievedLabel}: {fmtDZD(achieved)} — المتبقي: {fmtDZD(remaining)}{pct !== undefined ? ` — ${pct}%` : ''}</div>
       {open && <div className="p-3 pt-0 grid sm:grid-cols-2 gap-2 bg-white dark:bg-[#0d1a33]">{children}</div>}
     </div>
@@ -2135,7 +2158,10 @@ function Expenses({ ctx, openModalSignal }: any) {
               open={isOpen} onToggle={() => setOpenChChapters(p => ({ ...p, [c.id]: !p[c.id] }))}
               extraHeader={showChTransfers && (s.transferIn > 0 || s.transferOut > 0) ? <span className="text-[12px] font-bold hidden md:block"><span className="text-green-700">+{fromCentimes(s.transferIn)}</span> / <span className="text-red-600">-{fromCentimes(s.transferOut)}</span></span> : null}>
               {its.map((i: any) => { const st = ctx.statsByItem.get(i.id); const r = showChCommitted ? st.governingRemaining : st.governingConfirmedRemaining; const p = showChCommitted ? st.governingPct : st.governingConfirmedPct;
-                return <ItemSubCard key={i.id} code={i.code} title={i.title} credit={st.governingCredit} achieved={showChCommitted ? st.committed : st.paid} achievedLabel={showChCommitted ? 'ملتزم' : 'مدفوع'} remaining={r} pct={p} />;
+                return <ItemSubCard key={i.id} code={i.code} title={i.title} credit={st.governingCredit} achieved={showChCommitted ? st.committed : st.paid} achievedLabel={showChCommitted ? 'ملتزم' : 'مدفوع'} remaining={r} pct={p} actions={ctx.canWrite && i.is_active !== false && i.is_active !== 0 ? <>
+                  <button type="button" onClick={() => ctx.goAllocate(i.id)} className="flex-1 h-10 flex items-center justify-center gap-1 rounded-xl border border-emerald-600 text-emerald-700 dark:text-emerald-300 font-bold text-[13px]">✏️ تخصيص</button>
+                  <button type="button" onClick={() => { setErr(''); setStep(1); setForm({ ...blank(), item_id: i.id }); }} className="flex-1 h-10 flex items-center justify-center gap-1 rounded-xl bg-emerald-600 text-white font-bold text-[13px]"><Plus size={15} /> صرف نفقة</button>
+                </> : null} />;
               })}
               {its.length === 0 && <p className="text-center text-gray-400 text-[12.5px] py-2 col-span-2">لا مواد في هذا الباب بعد.</p>}
             </ChapterCard>
@@ -2810,7 +2836,7 @@ function AllocationSummaryPanel({ revenueCollected, distributionBase, expenseDis
   );
 }
 
-function CreditsAllocations({ ctx, openModalSignal }: any) {
+function CreditsAllocations({ ctx, openModalSignal, presetItem, clearPreset }: any) {
   const [tab, setTab] = useState<'expense' | 'monitor'>('expense');
   // Official 2019 budget-nomenclature order everywhere in this module: chapters by their
   // registered sort_order/code, items within each chapter by their registered sort_order/code —
@@ -2890,6 +2916,13 @@ function CreditsAllocations({ ctx, openModalSignal }: any) {
       if (ctx.canWrite) openAlloc();
     }
   }, [openModalSignal]);
+  useEffect(() => {
+    if (presetItem && ctx.canWrite) {
+      setAllocErr('');
+      setAllocForm({ item_id: presetItem, amount: '', meeting_id: '', allocation_date: todayStr(), notes: '', override: false, reason: '' });
+      clearPreset();
+    }
+  }, [presetItem]);
   const allocLinkedMeeting = allocForm?.meeting_id ? ctx.meetingById(allocForm.meeting_id) : null;
   const allocDateLocked = !!allocLinkedMeeting;
   // Live preview inside the modal: total already distributed to existing allocations, so the
