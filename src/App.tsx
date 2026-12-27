@@ -16,7 +16,7 @@ function fmtDZD(centimes: number): string {
   return `${clean} دج`;
 }
 import { formatAmountInput, handleAmountInputChange } from './lib/amountInput';
-import { computeItemStats, sumStats, sortItemsOfficialOrder, sortChaptersOfficialOrder, computeDistributionSummary } from './lib/calc';
+import { computeItemStats, sumStats, sortItemsOfficialOrder, sortChaptersOfficialOrder, computeDistributionSummary, computePupilRevenue, DEFAULT_PUPIL_RATES } from './lib/calc';
 import { consumptionColor, isConsumptionOverrun, allocationColor, BUDGET_OVERRUN_BLINK_CLASS } from './lib/budgetColors';
 import './css/waterRipple.css';
 import { isSoundEnabled, playSoundFx, setSoundEnabled } from './lib/soundFx';
@@ -1705,6 +1705,65 @@ function ItemSelect({ ctx, budgetType, value, onChange, label, useGoverningBalan
   </select></div>;
 }
 
+// حساب الإيرادات «العدد × التعريفة» — مرجع استرشادي لا يغيّر المحصَّل ولا سقف النفقات
+function PupilRevenueCard({ ctx }: any) {
+  const key = `revenue_basis:${ctx.year.id}`;
+  const [open, setOpen] = useState(false);
+  const [data, setData] = useState<any>(null);
+  const [msg, setMsg] = useState('');
+  useEffect(() => {
+    let alive = true;
+    localDb.getSetting<any>(key)
+      .then(v => { if (alive) setData({ counts: { boarderGranted: 0, boarderPaying: 0, halfGranted: 0, halfPaying: 0, ...v?.counts }, rates: { ...DEFAULT_PUPIL_RATES, ...v?.rates } }); })
+      .catch(() => { if (alive) setMsg('تعذّر تحميل الأعداد'); });
+    return () => { alive = false; };
+  }, [key]);
+  if (!data) return msg ? <div className="font-bold text-red-600">{msg}</div> : null;
+  const r = computePupilRevenue(data.counts, data.rates);
+  const set = (group: string, name: string, value: number) => { setMsg(''); setData({ ...data, [group]: { ...data[group], [name]: value } }); };
+  const input = (group: string, name: string, label: string, scale = 1) => (
+    <label className="block text-[13px] font-bold">{label}
+      <input type="number" inputMode="numeric" min="0" disabled={!ctx.canWrite}
+        value={data[group][name] ? data[group][name] / scale : ''} placeholder="0"
+        onChange={e => set(group, name, Math.max(0, Math.round((Number(e.target.value) || 0) * scale)))}
+        className="mt-1 w-full h-10 rounded-lg border px-2 bg-white text-black dark:bg-[#0c2338] dark:text-white" />
+    </label>
+  );
+  const save = async () => {
+    try { await localDb.setSetting(key, data); setMsg('تم الحفظ'); }
+    catch { setMsg('تعذّر الحفظ'); }
+  };
+  return (
+    <div className="no-print rounded-2xl border-2 border-[#0ea5e9] p-3 space-y-3">
+      <button type="button" onClick={() => setOpen(!open)} className="w-full flex justify-between gap-2 font-head font-extrabold">
+        <span>حساب الإيرادات (العدد × التعريفة)</span><span>{fmtDZD(r.total)}</span>
+      </button>
+      {open && <>
+        <div className="grid grid-cols-2 gap-2">
+          {input('counts', 'boarderGranted', 'داخلي ممنوح')}
+          {input('counts', 'boarderPaying', 'داخلي غير ممنوح')}
+          {input('counts', 'halfGranted', 'نصف داخلي ممنوح')}
+          {input('counts', 'halfPaying', 'نصف داخلي غير ممنوح')}
+        </div>
+        <div className="font-extrabold text-[13px]">التعريفة السنوية لكل تلميذ (دج)</div>
+        <div className="grid grid-cols-2 gap-2">
+          {input('rates', 'stateBoarder', 'الدولة: داخلي', 100)}
+          {input('rates', 'stateHalf', 'الدولة: نصف داخلي', 100)}
+          {input('rates', 'familyBoarder', 'المنحة/العائلة: داخلي', 100)}
+          {input('rates', 'familyHalf', 'المنحة/العائلة: نصف داخلي', 100)}
+        </div>
+        <div className="text-[14px] font-bold space-y-1">
+          <div className="flex justify-between"><span>مساهمة الدولة</span><span>{fmtDZD(r.state)}</span></div>
+          <div className="flex justify-between"><span>المنح (الممنوحون)</span><span>{fmtDZD(r.grants)}</span></div>
+          <div className="flex justify-between"><span>مساهمة العائلات</span><span>{fmtDZD(r.families)}</span></div>
+        </div>
+        {ctx.canWrite && <button type="button" onClick={save} className="w-full h-10 rounded-xl bg-[#0ea5e9] text-white font-extrabold">حفظ</button>}
+        {msg && <div className="text-center font-bold text-[13px]">{msg}</div>}
+      </>}
+    </div>
+  );
+}
+
 function Revenues({ ctx, openModalSignal }: any) {
   const [q, setQ] = useState(''); const [typeF, setTypeF] = useState(''); const [from, setFrom] = useState(''); const [to, setTo] = useState('');
   const [form, setForm] = useState<any>(null); const [cancelId, setCancelId] = useState<any>(null); const [err, setErr] = useState(''); const [busy, setBusy] = useState(false);
@@ -1757,6 +1816,7 @@ function Revenues({ ctx, openModalSignal }: any) {
     } catch (e: any) { setUnifyErr(e.message); } finally { setUnifyBusy(false); }
   };
   return <div className="space-y-3">
+    <PupilRevenueCard key={ctx.year.id} ctx={ctx} />
     <div className="card p-3 flex flex-wrap items-center gap-2 no-print">
       <div className="flex items-center gap-2">
         <CalendarRange size={18} className="text-green-700" />
