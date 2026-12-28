@@ -13,6 +13,9 @@ const DB_NAME = 'budget_tasier_local_db';
 const DB_VERSION = 1;
 
 // أسماء المخازن (Object Stores) الاثنا عشر المطلوبة بالضبط.
+// مبلغ موحَّد للرسائل: «دج» على يسار الرقم
+const dzd = (centimes: number) => `\u2067\u2066${(centimes / 100).toLocaleString('fr-DZ', { minimumFractionDigits: 2 })}\u2069 دج\u2069`;
+
 export const STORES = {
   institutions: 'institutions',
   fiscalYears: 'fiscal_years',
@@ -393,7 +396,7 @@ export async function addExpense(data: {
   if (committed > amount) throw new Error('الملتزم به لا يتجاوز مبلغ النفقة');
   const stats = await statsForItem(data.fiscal_year_id, data.item_id);
   if (committed > stats.governingRemaining && !data.allow_overdraft) {
-    throw new Error(`تجاوز الاعتماد المتاح: الرصيد المتاح لهذه المادة ${stats.governingRemaining / 100} دج، والمبلغ الملتزم به ${committed / 100} دج. فعّل تجاوز الاعتماد إن رغبت في المتابعة.`);
+    throw new Error(`تجاوز الاعتماد المتاح: الرصيد المتاح لهذه المادة ${dzd(stats.governingRemaining)}، والمبلغ الملتزم به ${dzd(committed)}. فعّل تجاوز الاعتماد إن رغبت في المتابعة.`);
   }
   const row = await add(STORES.expenses, {
     fiscal_year_id: data.fiscal_year_id, chapter_id: data.chapter_id, item_id: data.item_id, subject: data.subject.trim(),
@@ -455,7 +458,7 @@ export async function createTransfer(data: {
   if (Number(data.from_item_id) === Number(data.to_item_id)) throw new Error('لا يمكن التحويل من المادة إلى نفسها');
   if (data.transfer_type === 'inter_chapter' && (!data.license_number || !data.license_date)) throw new Error('التحويل بين الأبواب يتطلب رقم وتاريخ ترخيص مديرية التربية');
   const fromStats = await statsForItem(data.fiscal_year_id, data.from_item_id);
-  if (amount > fromStats.remaining) throw new Error(`الرصيد المتاح للتحويل من هذه المادة ${fromStats.remaining / 100} دج، أقل من المبلغ المطلوب تحويله.`);
+  if (amount > fromStats.remaining) throw new Error(`الرصيد المتاح للتحويل من هذه المادة ${dzd(fromStats.remaining)}، أقل من المبلغ المطلوب تحويله.`);
   return add(STORES.transfers, { ...data, amount_centimes: amount, status: 'active', created_by: 'المسيّر المالي', created_at: nowIso() });
 }
 export async function cancelTransfer(id: number, reason: string) {
@@ -467,7 +470,7 @@ export async function cancelTransfer(id: number, reason: string) {
   if (!beneficiaryStats.hasAllocation) {
     const after = beneficiaryStats.governingCredit - Number(row.amount_centimes);
     if (after < beneficiaryStats.committed) {
-      throw new Error(`لا يمكن إلغاء هذا التحويل: بعد خصم مبلغه (${Number(row.amount_centimes) / 100} دج) سيصبح اعتماد المادة المستفيدة ${after / 100} دج، وهو أقل من الملتزم به فيها فعلياً ${beneficiaryStats.committed / 100} دج.`);
+      throw new Error(`لا يمكن إلغاء هذا التحويل: بعد خصم مبلغه (${dzd(Number(row.amount_centimes))}) سيصبح اعتماد المادة المستفيدة ${dzd(after)}، وهو أقل من الملتزم به فيها فعلياً ${dzd(beneficiaryStats.committed)}.`);
     }
   }
   const reversal = await add(STORES.transfers, {
@@ -500,7 +503,7 @@ export async function correctAllocationAmount(id: number, newAmountCentimes: num
     const expenses = (await listExpenses(row.fiscal_year_id) as any[]).filter(e => e.item_id === row.item_id && e.status === 'active');
     const committed = expenses.reduce((s, e) => s + Number(e.committed_centimes || 0), 0);
     if (otherAllocated + newAmount < committed) {
-      throw new Error(`لا يمكن تخفيض المبلغ إلى هذا الحد: المنفق فعلياً على هذه المادة ${committed / 100} دج، فلا يجوز أن يقل مجموع تخصيصاتها الفعّالة عن ${(committed - otherAllocated) / 100} دج.`);
+      throw new Error(`لا يمكن تخفيض المبلغ إلى هذا الحد: المنفق فعلياً على هذه المادة ${dzd(committed)}، فلا يجوز أن يقل مجموع تخصيصاتها الفعّالة عن ${dzd((committed - otherAllocated))}.`);
     }
   }
   const updated = await put(STORES.allocations, { ...row, amount_centimes: newAmount, updated_by: 'المسيّر المالي' });
