@@ -13,7 +13,7 @@ import { toCentimes, fromCentimes, fmtDZD as rawFmtDZD, todayStr, fmtDateTime, l
 function fmtDZD(centimes: number): string {
   const s = rawFmtDZD(centimes);
   const clean = s.replace(/دج/g, '').trim();
-  return `${clean} دج`;
+  return `\u2067\u2066${clean}\u2069 دج\u2069`;
 }
 import { formatAmountInput, handleAmountInputChange } from './lib/amountInput';
 import { computeItemStats, sumStats, sortItemsOfficialOrder, sortChaptersOfficialOrder, computeDistributionSummary, computePupilRevenue, DEFAULT_PUPIL_RATES } from './lib/calc';
@@ -332,7 +332,7 @@ async function api(path: string, opts: RequestInit = {}): Promise<any> {
       const remainingExcludingThis = stats.governingRemaining + (patch.item_id ? 0 : Number(old.committed_centimes));
       const newCommitted = patch.committed_centimes !== undefined ? Number(patch.committed_centimes) : Number(old.committed_centimes);
       if (newCommitted > remainingExcludingThis && !body.allow_overdraft) {
-        throw new Error(`تجاوز الاعتماد المتاح: الرصيد المتاح لهذه المادة ${remainingExcludingThis / 100} دج، والمبلغ الملتزم به ${newCommitted / 100} دج. فعّل تجاوز الاعتماد إن رغبت في المتابعة.`);
+        throw new Error(`تجاوز الاعتماد المتاح: الرصيد المتاح لهذه المادة ${fmtDZD(remainingExcludingThis)}، والمبلغ الملتزم به ${fmtDZD(newCommitted)}. فعّل تجاوز الاعتماد إن رغبت في المتابعة.`);
       }
       const updated = await localDb.updateExpense(Number(body.id), patch, body.reason);
       await writeAudit(old.fiscal_year_id, 'expense', body.id, 'update', JSON.stringify(old), JSON.stringify(updated), body.reason);
@@ -902,6 +902,7 @@ function Shell({ theme, institutionId, institutions, activeInstitution, onSwitch
 
   return (
     <div className="min-h-screen flex">
+      <style>{CARD_FX_CSS}</style>
       {/* Sidebar */}
       {/* عرض القائمة الجانبية على الهاتف محدود صراحة بـ 85% من عرض الشاشة كحد أقصى (min(85vw,16rem))
           — w-64 (256px) كانت أصلاً أقل من 85% على شاشة 360، لكن هذا يضمن عدم تجاوزها الحد حتى على
@@ -1271,7 +1272,7 @@ function MiniProgress({ pct }: { pct: number }) {
   return (
     <div className="flex items-center gap-2">
       <div className="flex-1 h-2 bg-gray-200 dark:bg-[#1c2d4e] rounded-full overflow-hidden">
-        <div className={`h-full ${pct > 100 ? 'bg-red-500' : 'bg-[#0ea5e9]'}`} style={{ width: `${clamped}%` }} />
+        <div className={`h-full fx-wave ${pct > 100 ? 'bg-red-500' : 'bg-[#0ea5e9]'}`} style={{ width: `${clamped}%` }} />
       </div>
       <span className="text-[12px] font-bold num shrink-0">{pct}%</span>
     </div>
@@ -1302,14 +1303,30 @@ function CardProgress({ isRevenue, credit, achieved, pct }: any) {
   const value = credit > 0 ? Math.round((achieved / credit) * 100) : 0;
   return (
     <div className="h-2 rounded-full bg-sky-100 dark:bg-sky-950 overflow-hidden">
-      <div className="h-full rounded-full bg-sky-500" style={{ width: `${Math.min(100, Math.max(0, value))}%` }} />
+      <div className="h-full rounded-full bg-sky-500 fx-wave" style={{ width: `${Math.min(100, Math.max(0, value))}%` }} />
     </div>
   );
 }
 
+// مؤثرات البطاقات: موج في شريط التقدم، لمعة مرآة، توهج بلون القسم، ووميض عند تجاوز الاعتماد
+const CARD_FX_CSS = `
+.fx-card{position:relative;box-shadow:0 0 12px -3px var(--fx-glow)}
+.fx-rev{--fx-glow:rgba(14,165,233,.55)}
+.fx-exp{--fx-glow:rgba(16,185,129,.55)}
+.fx-card::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;background:linear-gradient(115deg,transparent 40%,rgba(255,255,255,.12) 50%,transparent 60%) no-repeat;background-size:250% 100%;background-position:150% 0;animation:fx-shine 6s ease-in-out infinite}
+.fx-over{border-color:#ef4444!important;animation:fx-pulse 1.4s ease-in-out infinite}
+.fx-wave{background-image:repeating-linear-gradient(115deg,rgba(255,255,255,0) 0 6px,rgba(255,255,255,.4) 10px,rgba(255,255,255,0) 14px 20px);background-size:44px 100%;animation:fx-wave 1.6s linear infinite}
+@keyframes fx-shine{0%,60%{background-position:150% 0}90%,100%{background-position:-50% 0}}
+@keyframes fx-pulse{0%,100%{box-shadow:0 0 0 0 rgba(239,68,68,.15)}50%{box-shadow:0 0 14px 3px rgba(239,68,68,.75)}}
+@keyframes fx-wave{to{background-position:44px 0}}
+@media (prefers-reduced-motion:reduce){.fx-card::after{display:none}.fx-over,.fx-wave{animation:none}}
+@media print{.fx-card{box-shadow:none}.fx-card::after{display:none}}
+`;
+const cardFx = (isRevenue: boolean, over: boolean) => `fx-card ${isRevenue ? 'fx-rev' : 'fx-exp'} ${over ? 'fx-over' : ''}`;
+
 function ItemSubCard({ code, title, isRevenue = false, credit, achieved, achievedLabel, remaining, pct, statusBadge, actions }: any) {
   return (
-    <div className="rounded-xl border border-[#dce5f5] dark:border-[#1c2d4e] bg-[#f7fafe] dark:bg-[#0f1e38] p-3 space-y-2">
+    <div className={`rounded-xl border border-[#dce5f5] dark:border-[#1c2d4e] bg-[#f7fafe] dark:bg-[#0f1e38] p-3 space-y-2 ${cardFx(isRevenue, !isRevenue && remaining < 0)}`}>
       <div className="flex items-start justify-between gap-2">
         <p className="font-bold text-[13px] leading-snug inline-flex items-center flex-wrap gap-1">{ltrCode(code)} — {title}<LegalInfoButton code={code} budgetType={isRevenue ? 'revenue' : 'expense'} title={title} /></p>
         {statusBadge}
@@ -1330,7 +1347,7 @@ function ChapterCard({ code, title, isRevenue, isActive = true, credit, achieved
     ? { border: 'border-sky-300 dark:border-sky-900', bg: 'bg-sky-50 dark:bg-[#10233f]', box: 'bg-sky-500', pill: 'bg-sky-100 text-sky-700 dark:bg-sky-950 dark:text-sky-300' }
     : { border: 'border-emerald-300 dark:border-emerald-900', bg: 'bg-emerald-50 dark:bg-[#0f2a2a]', box: 'bg-emerald-600', pill: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300' };
   return (
-    <div className={`rounded-2xl border overflow-hidden ${tone.border} ${isActive ? '' : 'opacity-60'}`}>
+    <div className={`rounded-2xl border overflow-hidden ${tone.border} ${isActive ? '' : 'opacity-60'} ${cardFx(isRevenue, !isRevenue && remaining < 0)}`}>
       <button type="button" onClick={onToggle} className={`w-full block p-3 space-y-2.5 text-right no-print ${tone.bg}`}>
         <span className="flex items-center gap-2">
           <span className={`w-11 h-11 rounded-xl grid place-items-center shrink-0 text-white font-head font-black num text-[15px] ${tone.box}`}>{ltrCode(code)}</span>
@@ -1787,6 +1804,8 @@ function PupilRevenueCard({ ctx }: any) {
   );
 }
 
+const estimatedOf = (st: any) => (st.estimated > 0 ? st.estimated : st.finalCredit);
+
 function Revenues({ ctx, openModalSignal }: any) {
   const [q, setQ] = useState(''); const [typeF, setTypeF] = useState(''); const [from, setFrom] = useState(''); const [to, setTo] = useState('');
   const [form, setForm] = useState<any>(null); const [cancelId, setCancelId] = useState<any>(null); const [err, setErr] = useState(''); const [busy, setBusy] = useState(false);
@@ -1868,14 +1887,15 @@ function Revenues({ ctx, openModalSignal }: any) {
         {revChapters.map((c: any) => {
           const its = sortItemsOfficialOrder(ctx.items.filter((i: any) => i.chapter_id === c.id), ctx.chapters);
           const s = sumStats(its.map((i: any) => ctx.statsByItem.get(i.id)));
+          const estimated = its.reduce((t: number, x: any) => { const st = ctx.statsByItem.get(x.id); return t + (st ? estimatedOf(st) : 0); }, 0);
           const isOpen = !!openChChapters[c.id];
           return (
             <ChapterCard key={c.id} code={c.code} title={c.title} isRevenue isActive={c.is_active}
-              credit={s.finalCredit} achieved={s.collected} achievedLabel="محصّل" remaining={s.remainingToCollect}
+              credit={estimated} achieved={s.collected} achievedLabel="محصّل" remaining={estimated - s.collected}
               open={isOpen} onToggle={() => setOpenChChapters(p => ({ ...p, [c.id]: !p[c.id] }))}
               extraHeader={showChTransfers && (s.transferIn > 0 || s.transferOut > 0) ? <span className="text-[12px] font-bold hidden md:block"><span className="text-green-700">+{fromCentimes(s.transferIn)}</span> / <span className="text-red-600">-{fromCentimes(s.transferOut)}</span></span> : null}>
               {its.map((i: any) => { const st = ctx.statsByItem.get(i.id);
-                return <ItemSubCard key={i.id} code={i.code} title={i.title} isRevenue credit={st.finalCredit} achieved={st.collected} achievedLabel="محصّل" remaining={st.remainingToCollect} />;
+                return <ItemSubCard key={i.id} code={i.code} title={i.title} isRevenue credit={estimatedOf(st)} achieved={st.collected} achievedLabel="محصّل" remaining={st.remainingToCollect} />;
               })}
               {its.length === 0 && <p className="text-center text-gray-400 text-[12.5px] py-2 col-span-2">لا مواد في هذا الباب بعد.</p>}
             </ChapterCard>
