@@ -989,6 +989,7 @@ function Shell({ theme, institutionId, institutions, activeInstitution, onSwitch
       </nav>
 
       <main className="flex-1 min-w-0 p-3 sm:p-5 pb-24 lg:pb-5">
+        <PrintFrame institution={activeInstitution} year={year} title={PRINT_TITLES[section] || nav.find(n => n[0] === section)?.[1] || ''}>
         <header className="no-print card rim-glow-surface p-2.5 mb-3 space-y-1.5">
           {/* الصف العلوي: توزيع دقيق —
               يسار (أعلى): زر الوضع الليلي/النهاري، وتحته مباشرة (عمودياً وليس بجواره) زر التحديث
@@ -1132,6 +1133,7 @@ function Shell({ theme, institutionId, institutions, activeInstitution, onSwitch
           {section === 'settings' && <SettingsPage ctx={ctx} />}
         </>}
         <footer className="text-center text-[12px] text-gray-400 mt-6 no-print">تطبيق مساعد على التسيير والمتابعة المالية — لا يعوّض النصوص القانونية والتنظيمية ولا المحاسبة الرسمية. المبالغ بالدينار الجزائري (DZD) محفوظة داخلياً بالسنتيم.</footer>
+        </PrintFrame>
       </main>
       {/* البند 3: على الهاتف، شريط التنقّل السفلي الجديد يغطي أسفل الشاشة — فتُرفع رسالة التأكيد
           (toast) فوقه (bottom-20) بدل تداخلهما؛ على الحاسوب (lg فما فوق، حيث لا شريط سفلي) تعود
@@ -1306,6 +1308,75 @@ function CardProgress({ isRevenue, credit, achieved, pct }: any) {
       <div className="h-full rounded-full bg-sky-500 fx-wave" style={{ width: `${Math.min(100, Math.max(0, value))}%` }} />
     </div>
   );
+}
+
+// الطباعة: ترويس رسمي أعلى الوثيقة، ومكان وتاريخ التحرير وتوقيع محرر الوثيقة أسفلها
+const PRINT_TITLES: Record<string, string> = { revenues: 'كشف الإيرادات', expenses: 'كشف النفقات', transfers: 'سجل التحويلات', credits: 'كشف اعتمادات النفقات' };
+const SIGNERS = { director: 'المدير - الآمر بالصرف', accountant: 'المقتصد - المسير المالي' };
+
+function PrintFrame({ institution, year, title, children }: any) {
+  const key = `print_info:${institution?.id}`;
+  const [info, setInfo] = useState<any>({ wilaya: '', mecano: '', place: '', date: todayStr(), signer: 'both', title: '' });
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    const show = async () => {
+      const saved: any = await localDb.getSetting<any>(key).catch(() => null);
+      if (!alive) return;
+      setInfo({ wilaya: saved?.wilaya || institution?.wilaya || '', mecano: saved?.mecano || '', place: saved?.place || institution?.commune || '', signer: saved?.signer || 'both', date: todayStr(), title });
+      setOpen(true);
+    };
+    window.addEventListener('app-print', show);
+    return () => { alive = false; window.removeEventListener('app-print', show); };
+  }, [key, title, institution]);
+  const set = (name: string, value: string) => setInfo({ ...info, [name]: value });
+  const confirm = async () => {
+    const { wilaya, mecano, place, signer } = info;
+    await localDb.setSetting(key, { wilaya, mecano, place, signer }).catch(() => {});
+    setOpen(false);
+    setTimeout(() => window.print(), 300);
+  };
+  const field = (name: string, label: string, type = 'text') => (
+    <div><label className="lbl">{label}</label><input className="inp" type={type} value={info[name]} onChange={e => set(name, e.target.value)} /></div>
+  );
+  const sign = (who: 'director' | 'accountant') => <div className="min-w-[45%] text-center font-bold">{SIGNERS[who]}<div className="h-24" /></div>;
+  return <>
+    <div className="hidden print:block text-center text-black mb-4 leading-relaxed">
+      <p className="font-bold">الجمهورية الجزائرية الديمقراطية الشعبية</p>
+      <p className="font-bold">وزارة التربية الوطنية</p>
+      <div className="text-right mt-2">
+        <p>مديرية التربية لولاية: {info.wilaya || institution?.wilaya || '............'}</p>
+        <p>المؤسسة: {institution?.name}</p>
+        <p>الرقم الميكانوغرافي: {info.mecano || '............'}</p>
+      </div>
+      <p className="font-black text-lg mt-3">{info.title || title}{year?.year ? ` — السنة المالية ${year.year}` : ''}</p>
+    </div>
+    {children}
+    <div className="hidden print:block text-black mt-8" style={{ breakInside: 'avoid' }}>
+      <p className="text-left mb-3">حُرّر بـ: {info.place || '............'} في: {info.date}</p>
+      <div dir="rtl" className={`flex ${info.signer === 'both' ? 'justify-between' : 'justify-end'}`}>
+        {info.signer !== 'director' && sign('accountant')}
+        {info.signer !== 'accountant' && sign('director')}
+      </div>
+    </div>
+    {open && <Modal title="إعداد الطباعة" onClose={() => setOpen(false)}>
+      <div className="space-y-3">
+        <div><label className="lbl">محرر الوثيقة</label>
+          <select className="inp" value={info.signer} onChange={e => set('signer', e.target.value)}>
+            <option value="director">{SIGNERS.director}</option>
+            <option value="accountant">{SIGNERS.accountant}</option>
+            <option value="both">كلاهما</option>
+          </select>
+        </div>
+        {field('title', 'عنوان الكشف')}
+        {field('wilaya', 'الولاية')}
+        {field('mecano', 'الرقم الميكانوغرافي')}
+        {field('place', 'مكان التحرير')}
+        {field('date', 'تاريخ التحرير', 'date')}
+        <button type="button" className="btn-p w-full" onClick={confirm}>طباعة / PDF</button>
+      </div>
+    </Modal>}
+  </>;
 }
 
 // مؤثرات البطاقات: موج في شريط التقدم، لمعة مرآة، توهج بلون القسم، ووميض عند تجاوز الاعتماد
@@ -1881,7 +1952,7 @@ function Revenues({ ctx, openModalSignal }: any) {
             {showChTransfers ? <EyeOff size={12} className="inline" /> : <Eye size={12} className="inline" />} {showChTransfers ? 'إخفاء' : 'إظهار'} تحويل (+)/(-)
           </button>
         )}
-        <button className="btn-s" onClick={() => window.print()}><Printer size={16} className="inline" /> طباعة / PDF</button>
+        <button className="btn-s" onClick={() => window.dispatchEvent(new Event('app-print'))}><Printer size={16} className="inline" /> طباعة / PDF</button>
       </div>
       <div className="space-y-2">
         {revChapters.map((c: any) => {
@@ -2158,7 +2229,7 @@ function Expenses({ ctx, openModalSignal }: any) {
             {showChTransfers ? <EyeOff size={12} className="inline" /> : <Eye size={12} className="inline" />} {showChTransfers ? 'إخفاء' : 'إظهار'} تحويل (+)/(-)
           </button>
         )}
-        <button className="btn-s" onClick={() => window.print()}><Printer size={16} className="inline" /> طباعة / PDF</button>
+        <button className="btn-s" onClick={() => window.dispatchEvent(new Event('app-print'))}><Printer size={16} className="inline" /> طباعة / PDF</button>
       </div>
       {showChCommitted && <p className="text-[12px] text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5 mb-2">قيمة الملتزم به تقديرية للاستئناس فقط؛ المرجع المعتمد دائماً هو المدفوع فعلياً.</p>}
       <div className="space-y-2">
@@ -2529,7 +2600,7 @@ function Transfers({ ctx, openModalSignal }: any) {
           <button className={`px-3 py-2 rounded-lg font-bold text-sm ${type === 'inter_chapter' ? 'bg-green-800 text-white' : ''}`} onClick={() => setType('inter_chapter')}>تحويل بين بابين (بترخيص المديرية)</button>
         </div>
         <div className="flex items-center gap-1 border rounded-xl px-2"><Search size={16} className="text-gray-400" /><input className="py-2 outline-none" placeholder="بحث..." value={q} onChange={e => setQ(e.target.value)} /></div>
-        <button className="btn-s" onClick={() => window.print()}><Printer size={15} className="inline" /> طباعة السجل</button>
+        <button className="btn-s" onClick={() => window.dispatchEvent(new Event('app-print'))}><Printer size={15} className="inline" /> طباعة السجل</button>
         
       </div>
       <p className="text-[13px] text-gray-600 mt-2">{type === 'internal' ? 'بين مادتين في الباب نفسه — تحقق تلقائي من الرصيد المتاح.' : 'بين بابين مختلفين — لا يُنفذ دون رقم وتاريخ ترخيص مديرية التربية ونسخته الإلكترونية.'} التحويل ليس إيراداً ولا نفقة، ويحافظ على مجموع الاعتمادات. التصحيح بإلغاء بقيد عكسي فقط.</p>
@@ -3070,7 +3141,7 @@ function CreditsAllocations({ ctx, openModalSignal, presetItem, clearPreset }: a
       </div>
 
       <div className="card p-4 print-area overflow-x-auto">
-        <div className="flex items-center justify-between mb-2 no-print"><h3 className="font-head font-extrabold">التخصيصات المسجَّلة على مواد النفقات</h3><div className="flex gap-2"><button className="btn-s text-[12px]" onClick={exportAllocationsExcel}><FileSpreadsheet size={14} className="inline" /> Excel</button><button className="btn-s text-[12px]" onClick={() => window.print()}><Printer size={14} className="inline" /> طباعة</button></div></div>
+        <div className="flex items-center justify-between mb-2 no-print"><h3 className="font-head font-extrabold">التخصيصات المسجَّلة على مواد النفقات</h3><div className="flex gap-2"><button className="btn-s text-[12px]" onClick={exportAllocationsExcel}><FileSpreadsheet size={14} className="inline" /> Excel</button><button className="btn-s text-[12px]" onClick={() => window.dispatchEvent(new Event('app-print'))}><Printer size={14} className="inline" /> طباعة</button></div></div>
         <p className="text-[12px] text-gray-500 mb-2 no-print">المرجع: مجموع الإيرادات المحصَّلة المتاحة للتخصيص <b className="num">{fmtDZD(revenueCollected)}</b> • قائمة التخصيصات الأصلية المسجَّلة لأول مرة فقط — لا تعديل ولا تصفير ولا إلغاء من هذه الواجهة. «مصدر الإيراد» أدناه يظهر فقط لتخصيصات تاريخية قديمة مرتبطة بمادة إيراد محددة.</p>
         <table className="w-full text-[13px]"><thead><tr><th>التاريخ</th><th>مصدر الإيراد</th><th>الاجتماع</th><th>الباب</th><th>المادة</th><th>المبلغ المخصص</th><th>ملاحظات</th><th className="no-print">إجراءات</th></tr></thead><tbody>
           {allocationsOrdered.map((a: any) => {
@@ -3097,7 +3168,7 @@ function CreditsAllocations({ ctx, openModalSignal, presetItem, clearPreset }: a
         remainingToDistribute={remainingToDistribute} distributedPct={distributedPct}
         isOverrun={isDistributionOverrun} hasManualPool={!!ctx.expensePool && Number(ctx.expensePool.total_centimes) > 0} />
       <div className="card p-4 print-area overflow-x-auto">
-      <div className="flex items-center justify-between mb-2 no-print"><h3 className="font-head font-extrabold">لوحة متابعة اعتمادات النفقات — تفصيل حسب الباب والمادة</h3><div className="flex gap-2"><button className="btn-s" onClick={exportMonitorExcel}><FileSpreadsheet size={15} className="inline" /> Excel</button><button className="btn-s" onClick={() => window.print()}><Printer size={15} className="inline" /> طباعة</button></div></div>
+      <div className="flex items-center justify-between mb-2 no-print"><h3 className="font-head font-extrabold">لوحة متابعة اعتمادات النفقات — تفصيل حسب الباب والمادة</h3><div className="flex gap-2"><button className="btn-s" onClick={exportMonitorExcel}><FileSpreadsheet size={15} className="inline" /> Excel</button><button className="btn-s" onClick={() => window.dispatchEvent(new Event('app-print'))}><Printer size={15} className="inline" /> طباعة</button></div></div>
       <p className="text-[12px] text-gray-500 mb-2 no-print">أيقونة واحدة لكل باب: الاعتماد/المخصص الكلي ظاهر دائماً؛ اضغط عليها لإظهار المنفَّذ فعلياً، واضغط مجدداً لإخفائه.</p>
       <div className="space-y-2">
         {expenseChaptersOrdered.map((c: any) => {
@@ -3320,7 +3391,7 @@ function Reports({ ctx }: any) {
         <div className="flex items-center gap-1 border rounded-xl px-2"><Search size={15} className="text-gray-400" /><input className="py-2 outline-none" placeholder="بحث/تصفية..." value={q} onChange={e => setQ(e.target.value)} /></div>
         <select className="inp fw-auto" value={typeF} onChange={e => setTypeF(e.target.value)}><option value="">إيرادات + نفقات</option><option value="revenue">إيرادات فقط</option><option value="expense">نفقات فقط</option></select>
         <input className="inp fw-auto" type="date" value={from} onChange={e => setFrom(e.target.value)} /><input className="inp fw-auto" type="date" value={to} onChange={e => setTo(e.target.value)} />
-        <div className="flex gap-2 ml-auto"><button className="btn-s" onClick={excel}><FileSpreadsheet size={15} className="inline" /> Excel</button><button className="btn-p" onClick={() => window.print()}><Printer size={15} className="inline" /> طباعة / PDF</button></div>
+        <div className="flex gap-2 ml-auto"><button className="btn-s" onClick={excel}><FileSpreadsheet size={15} className="inline" /> Excel</button><button className="btn-p" onClick={() => window.dispatchEvent(new Event('app-print'))}><Printer size={15} className="inline" /> طباعة / PDF</button></div>
       </div>
     </div>
     <div className="card p-4 print-area">
@@ -3361,7 +3432,7 @@ function Audit({ ctx }: any) {
     <div className="card p-3 flex flex-wrap gap-2 no-print">
       <div className="flex items-center gap-1 border rounded-xl px-2"><Search size={15} className="text-gray-400" /><input className="py-2 outline-none" placeholder="بحث بالمستخدم/السبب/الإجراء..." value={q} onChange={e => setQ(e.target.value)} /></div>
       <select className="inp fw-auto" value={typeF} onChange={e => setTypeF(e.target.value)}><option value="">كل العناصر</option>{Object.entries(ENTITY_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
-      <button className="btn-s ml-auto" onClick={() => window.print()}><Printer size={15} className="inline" /> طباعة</button>
+      <button className="btn-s ml-auto" onClick={() => window.dispatchEvent(new Event('app-print'))}><Printer size={15} className="inline" /> طباعة</button>
     </div>
     <div className="card p-4 print-area overflow-x-auto"><table className="w-full text-[12.5px]"><thead><tr><th>التاريخ/الوقت</th><th>العنصر</th><th>الإجراء</th><th>المستخدم</th><th>السبب</th><th className="no-print">التفاصيل</th></tr></thead><tbody>
       {list.map((a: any) => <tr key={a.id}><td className="num">{fmtDateTime(a.created_at)}</td><td>{ENTITY_LABEL[a.entity_type] || a.entity_type} #{a.entity_id ?? '—'}</td><td className="font-bold">{a.action}</td><td>{a.user_email}</td><td>{a.reason || '—'}</td>
