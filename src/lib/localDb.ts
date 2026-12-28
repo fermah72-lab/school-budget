@@ -543,6 +543,7 @@ export interface LocalBackup {
   fiscal_years: any[]; chapters: any[]; items: any[]; revenues: any[]; expenses: any[];
   transfers: any[]; allocations: any[]; council_meetings: any[]; correction_log: any[]; payment_tracking: any[];
   revenue_basis?: Record<string, any>;
+  print_info?: any;
 }
 
 export async function exportInstitutionBackup(institutionId: number): Promise<LocalBackup> {
@@ -568,6 +569,7 @@ export async function exportInstitutionBackup(institutionId: number): Promise<Lo
 
   return {
     revenue_basis: revenueBasis,
+    print_info: await getSetting(`print_info:${institutionId}`),
     app: 'budget-tasier-local', version: 1, exported_at: nowIso(), institution,
     fiscal_years: years, chapters: filterByYear(allChapters), items: filterByYear(allItems),
     revenues: filterByYear(allRevenues), expenses, transfers: filterByYear(allTransfers),
@@ -611,6 +613,7 @@ export async function importInstitutionBackup(institutionId: number, rawBackup: 
       await remove(STORES.fiscalYears, y.id).catch(() => {});
     }
 
+  if (backup.print_info) await setSetting(`print_info:${institutionId}`, backup.print_info);
     const yearIdMap = new Map<number, number>();
     for (const y of fiscalYears) {
       const { id: oldId, ...rest } = y;
