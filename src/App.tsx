@@ -1063,7 +1063,7 @@ function Shell({ theme, institutionId, institutions, activeInstitution, onSwitch
           <div className="no-print mb-3 ml-2.5 mr-auto w-fit max-w-full flex flex-wrap items-center gap-1.5">
           {year && section !== 'expenses' && section !== 'dashboard' && (
             <button type="button" onClick={() => setQuickExpenseOpen(true)} title="نفقة سريعة" aria-label="نفقة سريعة" className="flex items-center justify-center gap-1.5 shrink-0 h-10 min-w-10 rounded-xl border-2 border-dashed border-[#0ea5e9] bg-[#eaf7ff]/95 dark:bg-[#0c2338]/95 text-[#0369a1] dark:text-[#7dd3fc] font-head font-extrabold text-[13px] px-2.5 shadow-lg backdrop-blur-sm">
-              <QuickExpenseIcon size={16} />{section === 'dashboard' && <span className="whitespace-nowrap">نفقة سريعة</span>}
+              <QuickExpenseIcon size={16} />
             </button>
           )}
           {section === 'revenues' && (
