@@ -149,7 +149,7 @@ export function computeDistributionSummary(revenueItemStats: ItemStats[], expens
 
 // دوال مساعدة وفق المنشور الوزاري رقم 13/2026 المؤرخ في 15 فبراير 2026
 // تعريفات سنوية لكل تلميذ بالسنتيم (قابلة للتعديل من الواجهة) — تُراجع مع المنشور 13/2026
-export const DEFAULT_PUPIL_RATES = { stateBoarder: 2304000, stateHalf: 1260000, familyBoarder: 129600, familyHalf: 64800 };
+export const DEFAULT_PUPIL_RATES = { stateBoarder: 3240000, stateHalf: 1260000, familyBoarder: 129600, familyHalf: 64800 };
 export type PupilRates = typeof DEFAULT_PUPIL_RATES;
 export interface PupilCounts { boarderGranted: number; boarderPaying: number; halfGranted: number; halfPaying: number; }
 

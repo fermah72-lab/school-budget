@@ -382,7 +382,22 @@ export async function cancelRevenue(id: number, reason: string) {
 }
 
 // --- النفقات -----------------------------------------------------------------------------------------
-export async function listExpenses(fiscalYearId: number) { return getAllByIndex(STORES.expenses, 'fiscal_year_id', fiscalYearId); }
+// نفقة لها رقم حوالة دفع تُعدّ مدفوعة بكامل مبلغها
+async function markPaid(row: any) {
+  const amount = Number(row.amount_centimes);
+  if (row.status !== 'active' || Number(row.paid_centimes) >= amount) return row;
+  const updated: any = await put(STORES.expenses, { ...row, committed_centimes: amount, liquidated_centimes: amount, mandated_centimes: amount, paid_centimes: amount, stage: 'payment' });
+  await add(STORES.correctionLog, { entity_type: 'expense', entity_id: row.id, action: 'update', old_value: JSON.stringify(row), new_value: JSON.stringify(updated), reason: 'مدفوعة لوجود رقم حوالة الدفع', user_email: 'المسيّر المالي', created_at: nowIso() });
+  return updated;
+}
+export async function listExpenses(fiscalYearId: number) {
+  const rows: any[] = await getAllByIndex(STORES.expenses, 'fiscal_year_id', fiscalYearId) as any[];
+  return Promise.all(rows.map(async row => {
+    if (row.status !== 'active' || Number(row.paid_centimes) >= Number(row.amount_centimes)) return row;
+    const tracking: any = await trackingForExpense(row.id);
+    return tracking?.payment_order_number?.trim() ? markPaid(row) : row;
+  }));
+}
 export async function addExpense(data: {
   fiscal_year_id: number; chapter_id: number; item_id: number; subject: string; beneficiary?: string;
   amount_centimes: number; committed_centimes?: number; liquidated_centimes?: number; mandated_centimes?: number; paid_centimes?: number;
@@ -443,7 +458,10 @@ export async function setPaymentTracking(expenseId: number, payment_order_number
   if (!payment_order_number?.trim()) throw new Error('رقم حوالة الدفع إجباري');
   const existing = await trackingForExpense(expenseId);
   const row = { id: existing?.id, expense_id: expenseId, payment_order_number: payment_order_number.trim(), treasury_check_number: treasury_check_number?.trim() || '', created_at: existing?.created_at || nowIso(), updated_at: nowIso() };
-  return put(STORES.paymentTracking, row as any);
+  const saved = await put(STORES.paymentTracking, row as any);
+  const expense: any = await getById(STORES.expenses, expenseId);
+  if (expense) await markPaid(expense);
+  return saved;
 }
 
 // --- التحويلات ------------------------------------------------------------------------------------------
