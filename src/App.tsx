@@ -1049,6 +1049,11 @@ function Shell({ theme, institutionId, institutions, activeInstitution, onSwitch
               )}
               <h2 className="font-head font-black text-lg sm:text-xl tracking-wide text-[#0c4a73] dark:text-[#7dd3fc] truncate">{nav.find(n => n[0] === section)?.[1]}</h2>
             </div>
+            {section === 'dashboard' && canWrite && year && (
+              <button type="button" onClick={() => setQuickExpenseOpen(true)} title="نفقة سريعة" aria-label="نفقة سريعة" className="mr-auto flex items-center justify-center gap-1.5 shrink-0 h-10 rounded-xl border-2 border-dashed border-[#0ea5e9] bg-[#eaf7ff]/95 dark:bg-[#0c2338]/95 text-[#0369a1] dark:text-[#7dd3fc] font-head font-extrabold text-[13px] px-3 shadow-sm">
+                <QuickExpenseIcon size={16} /><span className="whitespace-nowrap">نفقة سريعة</span>
+              </button>
+            )}
             {offline && <span className="flex items-center gap-1 bg-amber-100 text-amber-800 text-xs font-bold rounded-lg px-2 py-1"><WifiOff size={14} />دون اتصال — البيانات المعروضة من الحفظ المحلي</span>}
             {!canWrite && <span className="flex items-center gap-1 bg-gray-100 text-xs font-bold rounded-lg px-2 py-1"><Eye size={14} />اطلاع فقط</span>}
           </div>
@@ -1056,7 +1061,7 @@ function Shell({ theme, institutionId, institutions, activeInstitution, onSwitch
         {section === 'dashboard' && year && <DashboardChips ctx={ctx} onYear={(id: number) => setYearId(id)} onNewYear={() => { setYearModalSignal(n => n + 1); setSection('years'); }} onEdit={() => setSection('revenues')} />}
         {canWrite && (year || section === 'years') && (
           <div className="no-print mb-3 ml-2.5 mr-auto w-fit max-w-full flex flex-wrap items-center gap-1.5">
-          {year && section !== 'expenses' && (
+          {year && section !== 'expenses' && section !== 'dashboard' && (
             <button type="button" onClick={() => setQuickExpenseOpen(true)} title="نفقة سريعة" aria-label="نفقة سريعة" className="flex items-center justify-center gap-1.5 shrink-0 h-10 min-w-10 rounded-xl border-2 border-dashed border-[#0ea5e9] bg-[#eaf7ff]/95 dark:bg-[#0c2338]/95 text-[#0369a1] dark:text-[#7dd3fc] font-head font-extrabold text-[13px] px-2.5 shadow-lg backdrop-blur-sm">
               <QuickExpenseIcon size={16} />{section === 'dashboard' && <span className="whitespace-nowrap">نفقة سريعة</span>}
             </button>
@@ -1540,7 +1545,6 @@ function WideMetricCard({ title, icon: Icon, tone, primary, primaryLabel, cells,
 }
 
 function Dashboard({ ctx, go }: any) {
-  const [incompleteOpen, setIncompleteOpen] = useState(false);
   const revItems = ctx.items.filter((i: any) => ctx.chapters.find((c: any) => c.id === i.chapter_id)?.budget_type === 'revenue');
   const expItems = ctx.items.filter((i: any) => ctx.chapters.find((c: any) => c.id === i.chapter_id)?.budget_type === 'expense');
   const rev = sumStats(revItems.map((i: any) => ctx.statsByItem.get(i.id)));
@@ -1625,21 +1629,8 @@ function Dashboard({ ctx, go }: any) {
             </div>
           </div>
         </div>
-        {/* مؤشر «حوالات غير مستكملة» — بطاقة عريضة مميَّزة بلون التنبيه عند وجود عمليات، مرتبطة
-            بالمؤسسة والسنة النشطتين فقط عبر ctx.incompletePaymentOrders */}
-        <button type="button" onClick={() => setIncompleteOpen(true)}
-          className={`w-full text-right rounded-2xl border overflow-hidden transition-colors ${ctx.incompletePaymentOrders.length > 0 ? 'border-amber-300 bg-amber-50 dark:bg-[#1f1a0c] dark:border-amber-900 hover:bg-amber-100 dark:hover:bg-amber-900/30' : 'border-emerald-200 bg-emerald-50 dark:bg-[#0c1f14] dark:border-emerald-900'}`}>
-          <div className="flex items-center gap-3 p-4">
-            <div className={`w-14 h-14 rounded-2xl grid place-items-center shrink-0 text-white ${ctx.incompletePaymentOrders.length > 0 ? 'bg-amber-600' : 'bg-emerald-600'}`}><Receipt size={26} /></div>
-            <div className="flex-1 min-w-0">
-              <p className="font-head font-extrabold text-[16px] sm:text-[18px]">حوالات غير مستكملة</p>
-              <p className="text-[12px] text-gray-500 dark:text-gray-400">نفقات بانتظار إدخال رقم حوالة الدفع</p>
-            </div>
-            <p className={`font-head font-black text-2xl sm:text-3xl num ${ctx.incompletePaymentOrders.length > 0 ? 'text-amber-700 dark:text-amber-400' : 'text-emerald-700 dark:text-emerald-400'}`}>{ctx.incompletePaymentOrders.length}</p>
-          </div>
-        </button>
+
       </div>
-      {incompleteOpen && <IncompletePaymentOrdersModal ctx={ctx} onClose={() => setIncompleteOpen(false)} />}
     </div>
   );
 }
