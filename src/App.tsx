@@ -989,7 +989,7 @@ function Shell({ theme, institutionId, institutions, activeInstitution, onSwitch
       </nav>
 
       <main className="flex-1 min-w-0 p-3 sm:p-5 pb-24 lg:pb-5">
-        <PrintFrame institution={activeInstitution} year={year} title={PRINT_TITLES[section] || nav.find(n => n[0] === section)?.[1] || ''}>
+        <PrintFrame section={section} institution={activeInstitution} year={year} title={PRINT_TITLES[section] || nav.find(n => n[0] === section)?.[1] || ''}>
         <header className="no-print card rim-glow-surface p-2.5 mb-3 space-y-1.5">
           {/* الصف العلوي: توزيع دقيق —
               يسار (أعلى): زر الوضع الليلي/النهاري، وتحته مباشرة (عمودياً وليس بجواره) زر التحديث
@@ -1314,7 +1314,11 @@ function CardProgress({ isRevenue, credit, achieved, pct }: any) {
 const PRINT_TITLES: Record<string, string> = { revenues: 'كشف الإيرادات', expenses: 'كشف النفقات', transfers: 'سجل التحويلات', credits: 'كشف اعتمادات النفقات' };
 const SIGNERS = { director: 'المدير - الآمر بالصرف', accountant: 'المقتصد - المسير المالي' };
 
-function PrintFrame({ institution, year, title, children }: any) {
+const PRINT_CONTENT = { chapters: 'الأبواب والمواد فقط', all: 'الأبواب والمواد مع العمليات', ops: 'العمليات وحدها' };
+
+function PrintFrame({ institution, year, title, section, children }: any) {
+  const hasContent = section === 'revenues' || section === 'expenses';
+  const [content, setContent] = useState<keyof typeof PRINT_CONTENT>('chapters');
   const key = `print_info:${institution?.id}`;
   const [info, setInfo] = useState<any>({ wilaya: '', mecano: '', place: '', date: todayStr(), signer: 'both', title: '' });
   const [open, setOpen] = useState(false);
@@ -1324,6 +1328,7 @@ function PrintFrame({ institution, year, title, children }: any) {
       const saved: any = await localDb.getSetting<any>(key).catch(() => null);
       if (!alive) return;
       setInfo({ wilaya: saved?.wilaya || institution?.wilaya || '', mecano: saved?.mecano || '', place: saved?.place || institution?.commune || '', signer: saved?.signer || 'both', date: todayStr(), title });
+      setContent('chapters');
       setOpen(true);
     };
     window.addEventListener('app-print', show);
@@ -1334,6 +1339,7 @@ function PrintFrame({ institution, year, title, children }: any) {
     const { wilaya, mecano, place, signer } = info;
     await localDb.setSetting(key, { wilaya, mecano, place, signer }).catch(() => {});
     setOpen(false);
+    document.body.dataset.print = hasContent ? content : 'all';
     setTimeout(() => window.print(), 300);
   };
   const field = (name: string, label: string, type = 'text') => (
@@ -1368,6 +1374,11 @@ function PrintFrame({ institution, year, title, children }: any) {
             <option value="both">كلاهما</option>
           </select>
         </div>
+        {hasContent && <div><label className="lbl">محتوى الطباعة</label>
+          <select className="inp" value={content} onChange={e => { const v = e.target.value as keyof typeof PRINT_CONTENT; setContent(v); set('title', v === 'ops' ? (section === 'revenues' ? 'سجل الإيرادات' : 'سجل النفقات') : title); }}>
+            {Object.entries(PRINT_CONTENT).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+          </select>
+        </div>}
         {field('title', 'عنوان الكشف')}
         {field('wilaya', 'الولاية')}
         {field('mecano', 'الرقم الميكانوغرافي')}
@@ -1391,7 +1402,7 @@ const CARD_FX_CSS = `
 @keyframes fx-pulse{0%,100%{box-shadow:0 0 0 0 rgba(239,68,68,.15)}50%{box-shadow:0 0 14px 3px rgba(239,68,68,.75)}}
 @keyframes fx-wave{to{background-position:44px 0}}
 @media (prefers-reduced-motion:reduce){.fx-card::after{display:none}.fx-over,.fx-wave{animation:none}}
-@media print{.fx-card{box-shadow:none}.fx-card::after{display:none}}
+@media print{.fx-card{box-shadow:none}.fx-card::after{display:none}body[data-print="chapters"] .print-ops,body[data-print="ops"] .print-chapters{display:none!important}}
 `;
 const cardFx = (isRevenue: boolean, over: boolean) => `fx-card ${isRevenue ? 'fx-rev' : 'fx-exp'} ${over ? 'fx-over' : ''}`;
 
@@ -1816,61 +1827,137 @@ function ItemSelect({ ctx, budgetType, value, onChange, label, useGoverningBalan
   </select></div>;
 }
 
-// حساب الإيرادات «العدد × التعريفة» — مرجع استرشادي لا يغيّر المحصَّل ولا سقف النفقات
+// الإطعام (المنشور 13/2026): نظام المؤسسة، الأعداد، المعاينة، ثم الإدراج الآلي في الإيرادات والنفقات
+const AUTO_REF = 'AUTO-CATERING';
+const REGIMES: Record<string, string> = { both: 'داخلي ونصف داخلي', half: 'نصف داخلي', boarding: 'داخلي', external: 'خارجي' };
+const ZERO_COUNTS = { boarderGranted: 0, boarderPaying: 0, halfGranted: 0, halfPaying: 0 };
+
+function pupilData(saved?: any) {
+  const rates = { ...DEFAULT_PUPIL_RATES, ...saved?.rates };
+  if (rates.stateBoarder === 2304000) rates.stateBoarder = DEFAULT_PUPIL_RATES.stateBoarder; // تصحيح التعريفة المحفوظة سابقاً
+  return { regime: saved?.regime || 'both', counts: { ...ZERO_COUNTS, ...saved?.counts }, rates };
+}
+
+function effectiveCounts(data: any) {
+  const boarding = data.regime === 'both' || data.regime === 'boarding';
+  const half = data.regime === 'both' || data.regime === 'half';
+  return { boarderGranted: boarding ? data.counts.boarderGranted : 0, boarderPaying: boarding ? data.counts.boarderPaying : 0, halfGranted: half ? data.counts.halfGranted : 0, halfPaying: half ? data.counts.halfPaying : 0 };
+}
+
+async function cateringTargets(yearId: number) {
+  const chapters: any[] = await localDb.listChapters(yearId) as any[];
+  const items: any[] = await localDb.listItems(yearId) as any[];
+  const pick = (type: string, chapter: number, index: number) => {
+    const ch = chapters.find(x => x.budget_type === type && parseInt(x.code, 10) === chapter);
+    return ch ? items.filter(i => i.chapter_id === ch.id).sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0))[index] : undefined;
+  };
+  return { state: pick('revenue', 1, 0), grants: pick('revenue', 1, 1), families: pick('revenue', 7, 0), expense: pick('expense', 6, 0) };
+}
+
+async function applyCatering(yearId: number, data: any) {
+  const r = computePupilRevenue(effectiveCounts(data), data.rates);
+  const t = await cateringTargets(yearId);
+  const missing = (r.state && !t.state) || (r.grants && !t.grants) || (r.families && !t.families) || (r.total && !t.expense);
+  if (missing) throw new Error('إحدى مواد الإطعام غير موجودة (ب01 و ب07 في الإيرادات، ب06 في النفقات)');
+  // إلغاء الإدراج الآلي السابق حتى لا يتضاعف المبلغ
+  for (const row of await localDb.listRevenues(yearId) as any[]) {
+    if (row.reference === AUTO_REF && row.status === 'active') await localDb.cancelRevenue(row.id, 'تحديث أعداد التلاميذ');
+  }
+  for (const row of await localDb.listAllocations(yearId) as any[]) {
+    if (row.notes === AUTO_REF && row.status === 'active') await localDb.put(localDb.STORES.allocations, { ...row, status: 'cancelled' } as any);
+  }
+  for (const [item, amount] of [[t.state, r.state], [t.grants, r.grants], [t.families, r.families]] as any[]) {
+    if (amount > 0) await localDb.addRevenue({ fiscal_year_id: yearId, chapter_id: item.chapter_id, item_id: item.id, operation_type: 'estimate', amount_centimes: amount, operation_date: todayStr(), reference: AUTO_REF, notes: 'إدراج آلي — الإطعام' });
+  }
+  if (r.total > 0) await localDb.addAllocation({ fiscal_year_id: yearId, chapter_id: t.expense.chapter_id, item_id: t.expense.id, amount_centimes: r.total, allocation_date: todayStr(), notes: AUTO_REF });
+}
+
+function PupilFields({ data, onChange, disabled }: any) {
+  const counts = effectiveCounts(data);
+  const r = computePupilRevenue(counts, data.rates);
+  const boarding = data.regime === 'both' || data.regime === 'boarding';
+  const half = data.regime === 'both' || data.regime === 'half';
+  const input = (group: string, name: string, label: string, scale = 1) => (
+    <label className="block text-[13px] font-bold">{label}
+      <input type="number" inputMode="numeric" min="0" disabled={disabled} placeholder="0" className="inp"
+        value={data[group][name] ? data[group][name] / scale : ''}
+        onChange={e => onChange({ ...data, [group]: { ...data[group], [name]: Math.max(0, Math.round((Number(e.target.value) || 0) * scale)) } })} />
+    </label>
+  );
+  const line = (label: string, value: number) => <div className="flex justify-between gap-2"><span>{label}</span><span className="whitespace-nowrap">{fmtDZD(value)}</span></div>;
+  return <div className="space-y-3">
+    <label className="block text-[13px] font-bold">نظام المؤسسة
+      <select className="inp" disabled={disabled} value={data.regime} onChange={e => onChange({ ...data, regime: e.target.value })}>
+        {Object.entries(REGIMES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+      </select>
+    </label>
+    <div className="grid grid-cols-2 gap-2">
+      {boarding && input('counts', 'boarderGranted', 'داخلي ممنوح')}
+      {boarding && input('counts', 'boarderPaying', 'داخلي غير ممنوح')}
+      {half && input('counts', 'halfGranted', 'نصف داخلي ممنوح')}
+      {half && input('counts', 'halfPaying', 'نصف داخلي غير ممنوح')}
+    </div>
+    <details className="text-[13px]"><summary className="font-bold">التعريفة السنوية لكل تلميذ (دج)</summary>
+      <div className="grid grid-cols-2 gap-2 mt-2">
+        {input('rates', 'stateBoarder', 'الدولة: داخلي', 100)}
+        {input('rates', 'stateHalf', 'الدولة: نصف داخلي', 100)}
+        {input('rates', 'familyBoarder', 'المنحة/العائلة: داخلي', 100)}
+        {input('rates', 'familyHalf', 'المنحة/العائلة: نصف داخلي', 100)}
+      </div>
+    </details>
+    <div className="rounded-xl border-2 border-emerald-600 p-3 text-[13px] font-bold space-y-1">
+      {line('الإيرادات ب01: مساهمة الدولة', r.state)}
+      {line('الإيرادات ب01: المنح', r.grants)}
+      {line('الإيرادات ب07: العائلات', r.families)}
+      {line('النفقات ب06: اعتماد الإطعام', r.total)}
+    </div>
+  </div>;
+}
+
 function PupilRevenueCard({ ctx }: any) {
   const key = `revenue_basis:${ctx.year.id}`;
   const [open, setOpen] = useState(false);
   const [data, setData] = useState<any>(null);
   const [msg, setMsg] = useState('');
+  const [busy, setBusy] = useState(false);
   useEffect(() => {
     let alive = true;
     localDb.getSetting<any>(key)
-      .then(v => { if (alive) setData({ counts: { boarderGranted: 0, boarderPaying: 0, halfGranted: 0, halfPaying: 0, ...v?.counts }, rates: { ...DEFAULT_PUPIL_RATES, ...v?.rates } }); })
+      .then(v => { if (alive) setData(pupilData(v)); })
       .catch(() => { if (alive) setMsg('تعذّر تحميل الأعداد'); });
     return () => { alive = false; };
   }, [key]);
   if (!data) return msg ? <div className="font-bold text-red-600">{msg}</div> : null;
-  const r = computePupilRevenue(data.counts, data.rates);
-  const set = (group: string, name: string, value: number) => { setMsg(''); setData({ ...data, [group]: { ...data[group], [name]: value } }); };
-  const input = (group: string, name: string, label: string, scale = 1) => (
-    <label className="block text-[13px] font-bold">{label}
-      <input type="number" inputMode="numeric" min="0" disabled={!ctx.canWrite}
-        value={data[group][name] ? data[group][name] / scale : ''} placeholder="0"
-        onChange={e => set(group, name, Math.max(0, Math.round((Number(e.target.value) || 0) * scale)))}
-        className="mt-1 w-full h-10 rounded-lg border px-2 bg-white text-black dark:bg-[#0c2338] dark:text-white" />
-    </label>
-  );
-  const save = async () => {
-    try { await localDb.setSetting(key, data); setMsg('تم الحفظ'); }
-    catch { setMsg('تعذّر الحفظ'); }
+  const total = computePupilRevenue(effectiveCounts(data), data.rates).total;
+  const run = async (apply: boolean) => {
+    setBusy(true); setMsg('');
+    try {
+      if (apply) {
+        const t = await cateringTargets(ctx.year.id);
+        const ids = [t.state?.id, t.grants?.id, t.families?.id];
+        const manual = (await localDb.listRevenues(ctx.year.id) as any[]).some(x => x.status === 'active' && x.operation_type === 'estimate' && x.reference !== AUTO_REF && ids.includes(x.item_id));
+        if (manual) setMsg('تنبيه: توجد تقديرات يدوية في مواد الإطعام، ألغها حتى لا يتضاعف المقدر.');
+        await applyCatering(ctx.year.id, data);
+      }
+      await localDb.setSetting(key, data);
+      setMsg(m => (m ? m + ' ' : '') + (apply ? 'تم اعتماد الحساب.' : 'تم الحفظ.'));
+      if (apply) await ctx.refresh();
+    } catch (e: any) { setMsg(e.message || 'تعذّر الحفظ'); }
+    finally { setBusy(false); }
   };
   return (
     <div className="no-print rounded-2xl border-2 border-[#0ea5e9] p-3 space-y-3">
       <button type="button" onClick={() => setOpen(!open)} className="w-full flex flex-col items-center gap-1 font-head font-extrabold">
-        <span>حساب الإيرادات (العدد × التعريفة)</span><span className="whitespace-nowrap">{fmtDZD(r.total)}</span>
+        <span>حساب الإيرادات (العدد × التعريفة)</span><span className="whitespace-nowrap">{fmtDZD(total)}</span>
       </button>
       {open && <>
-        <div className="grid grid-cols-2 gap-2">
-          {input('counts', 'boarderGranted', 'داخلي ممنوح')}
-          {input('counts', 'boarderPaying', 'داخلي غير ممنوح')}
-          {input('counts', 'halfGranted', 'نصف داخلي ممنوح')}
-          {input('counts', 'halfPaying', 'نصف داخلي غير ممنوح')}
-        </div>
-        <div className="font-extrabold text-[13px]">التعريفة السنوية لكل تلميذ (دج)</div>
-        <div className="grid grid-cols-2 gap-2">
-          {input('rates', 'stateBoarder', 'الدولة: داخلي', 100)}
-          {input('rates', 'stateHalf', 'الدولة: نصف داخلي', 100)}
-          {input('rates', 'familyBoarder', 'المنحة/العائلة: داخلي', 100)}
-          {input('rates', 'familyHalf', 'المنحة/العائلة: نصف داخلي', 100)}
-        </div>
-        <div className="text-[14px] font-bold space-y-1">
-          <div className="flex justify-between"><span>مساهمة الدولة</span><span>{fmtDZD(r.state)}</span></div>
-          <div className="flex justify-between"><span>المنح (الممنوحون)</span><span>{fmtDZD(r.grants)}</span></div>
-          <div className="flex justify-between"><span>مساهمة العائلات</span><span>{fmtDZD(r.families)}</span></div>
-        </div>
-        {ctx.canWrite && <button type="button" onClick={save} className="w-full h-10 rounded-xl bg-[#0ea5e9] text-white font-extrabold">حفظ</button>}
-        {msg && <div className="text-center font-bold text-[13px]">{msg}</div>}
+        <PupilFields data={data} disabled={!ctx.canWrite} onChange={(v: any) => { setMsg(''); setData(v); }} />
+        {ctx.canWrite && <div className="grid grid-cols-2 gap-2">
+          <button type="button" className="btn-s" disabled={busy} onClick={() => run(false)}>حفظ الأعداد</button>
+          <button type="button" className="btn-p" disabled={busy} onClick={() => run(true)}>اعتماد الحساب</button>
+        </div>}
       </>}
+      {msg && <div className="text-center font-bold text-[13px]">{msg}</div>}
     </div>
   );
 }
@@ -1943,7 +2030,7 @@ function Revenues({ ctx, openModalSignal }: any) {
     </div>
 
     {/* الصفحة التفصيلية للإيرادات: الاعتمادات المقدَّرة والمبالغ المحصَّلة والمتبقية، مع تفاصيل الأبواب والمواد */}
-    <div className="card p-4 print-area">
+    <div className="card p-4 print-area print-chapters">
       <div className="flex flex-wrap gap-2 items-center mb-3 no-print">
         <h3 className="font-head font-extrabold ml-auto">تفاصيل الأبواب والمواد — الإيرادات — {ctx.year.label}</h3>
         <div className="flex items-center gap-1 border rounded-xl px-2"><Search size={16} className="text-gray-400" /><input className="py-2 outline-none" placeholder="بحث بالرقم أو الاسم" value={chQ} onChange={e => setChQ(e.target.value)} /></div>
@@ -1988,7 +2075,7 @@ function Revenues({ ctx, openModalSignal }: any) {
     {/* البند 6 (المرحلة 2): الجدول يبقى تماماً كما كان على الحاسوب (md فما فوق)؛ على الهاتف فقط
         (أقل من md) يتحوّل إلى بطاقات — العنوان (الباب/المادة) والمبلغ بارزان أعلى كل بطاقة، وبقية
         الحقول تحتهما، والإجراءات عبر نفس RowActionMenu. بيانات وصلاحيات مطابقة تماماً للجدول. */}
-    <div className="card p-4 print-area overflow-x-auto hidden md:block"><table className="w-full text-[13px]"><thead><tr><th>التاريخ المحاسبي<br /><span className="font-normal text-gray-500">الإدراج</span></th><th>الباب / المادة</th><th>النوع</th><th>المبلغ</th><th>المرجع</th><th>ملاحظات</th><th>سجّلها</th><th className="no-print">إجراءات</th></tr></thead><tbody>
+    <div className="card p-4 print-area print-ops overflow-x-auto hidden md:block print:block"><table className="w-full text-[13px]"><thead><tr><th>التاريخ المحاسبي<br /><span className="font-normal text-gray-500">الإدراج</span></th><th>الباب / المادة</th><th>النوع</th><th>المبلغ</th><th>المرجع</th><th>ملاحظات</th><th>سجّلها</th><th className="no-print">إجراءات</th></tr></thead><tbody>
       {list.map((r: any) => <tr key={r.id} className={r.status === 'cancelled' ? 'bg-red-50 opacity-70' : ''}>
         <td className="num">{r.operation_date}<br /><span className="text-gray-500 text-[12px]">{fmtDateTime(r.created_at)}</span></td><td className="font-bold">{ctx.chName(r.chapter_id)}<br /><span className="font-normal">{ctx.itName(r.item_id)}</span></td>
         <td>{r.operation_type === 'estimate' ? 'تقدير/اعتماد' : 'تحصيل'}{r.status === 'cancelled' ? <span className="text-red-600 font-bold"> • ملغاة</span> : ''}</td>
@@ -1999,7 +2086,7 @@ function Revenues({ ctx, openModalSignal }: any) {
         ]} />}</td></tr>)}
       {list.length === 0 && <tr><td colSpan={8} className="text-center text-gray-400 py-6">لا عمليات مطابقة. تأكد من إضافة مواد إيرادات في «الأبواب والمواد» أولاً.</td></tr>}
     </tbody></table></div>
-    <div className="md:hidden space-y-2">
+    <div className="md:hidden space-y-2 print:hidden">
       {list.length === 0 ? (
         <div className="card p-6 text-center space-y-2">
           <p className="text-gray-400">لا توجد عمليات إيرادات بعد.</p>
@@ -2217,7 +2304,7 @@ function Expenses({ ctx, openModalSignal }: any) {
     && Number(e.amount_centimes) === formAmountC) : null;
   return <div className="space-y-3">
     {/* الصفحة التفصيلية للنفقات: الاعتمادات المخصصة والمبالغ الملتزم بها والمدفوعة والأرصدة المتبقية، مع تفاصيل الأبواب والمواد */}
-    <div className="card p-4 print-area">
+    <div className="card p-4 print-area print-chapters">
       <div className="flex flex-wrap gap-2 items-center mb-3 no-print">
         <h3 className="font-head font-extrabold ml-auto">تفاصيل الأبواب والمواد — النفقات — {ctx.year.label}</h3>
         <div className="flex items-center gap-1 border rounded-xl px-2"><Search size={16} className="text-gray-400" /><input className="py-2 outline-none" placeholder="بحث بالرقم أو الاسم" value={chQ} onChange={e => setChQ(e.target.value)} /></div>
@@ -2297,7 +2384,7 @@ function Expenses({ ctx, openModalSignal }: any) {
     {/* البند 1 (الجزء أ): الجدول يبقى تماماً كما كان على الحاسوب (md فما فوق)؛ على الهاتف فقط
         (أقل من md) يتحوّل إلى بطاقات — الموضوع والمبلغ بارزان أعلى كل بطاقة، وبقية الحقول تحتهما،
         والإجراءات عبر نفس RowActionMenu ونفس الشروط والدوال الحالية حرفياً. */}
-    <div className="card p-4 print-area overflow-x-auto hidden md:block"><table className="w-full text-[12.5px]"><thead><tr>
+    <div className="card p-4 print-area print-ops overflow-x-auto hidden md:block print:block"><table className="w-full text-[12.5px]"><thead><tr>
       <th>التاريخ</th><th>رقم<br />العملية</th><th>المورد</th><th>الباب / المادة</th><th>المبلغ</th><th>المصدر</th><th>حالة الدفع</th><th>الوثائق</th><th className="no-print">إجراءات</th>
     </tr></thead><tbody>
       {list.map((e: any) => { const pay = paymentStatusOf(e); const doc = docStatusOf(e, ctx); return (
@@ -2326,7 +2413,7 @@ function Expenses({ ctx, openModalSignal }: any) {
       </tr>); })}
       {list.length === 0 && <tr><td colSpan={9} className="text-center text-gray-400 py-6">لا نفقات مطابقة.</td></tr>}
     </tbody></table></div>
-    <div className="md:hidden space-y-2">
+    <div className="md:hidden space-y-2 print:hidden">
       {list.length === 0 ? (
         <div className="card p-6 text-center space-y-2">
           <p className="text-gray-400">لا توجد نفقات بعد.</p>
@@ -3279,14 +3366,21 @@ function CreditsAllocations({ ctx, openModalSignal, presetItem, clearPreset }: a
 
 function Years({ ctx, setYearId, openModalSignal }: any) {
   const [form, setForm] = useState<any>(null); const [err, setErr] = useState(''); const [busy, setBusy] = useState(false);
+  const [pupils, setPupils] = useState<any>(pupilData());
+  const loadPupils = async (id: any) => setPupils(pupilData(id ? await localDb.getSetting<any>(`revenue_basis:${id}`) : null));
+  const startForm = () => {
+    const source: any = ctx.year || ctx.state.years[0];
+    setForm({ year: source ? Number(source.year) + 1 : new Date().getFullYear(), label: '', sourceYearId: source?.id || '', withDefaults: !source });
+    loadPupils(source?.id);
+  };
   useEffect(() => {
     if (openModalSignal && ctx.canWrite) {
       setErr('');
-      setForm({ year: new Date().getFullYear() + 1, label: '', sourceYearId: '', withDefaults: false });
+      startForm();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [openModalSignal]);
-  const save = async () => { setBusy(true); setErr(''); try { const y = await api('/api/years', { method: 'POST', body: JSON.stringify(form) }); ctx.notify('أُنشئت السنة المالية' + (form.sourceYearId ? ' مع استنساخ التصنيف' : '')); setForm(null); await ctx.refresh(); setYearId(y.id); } catch (e: any) { setErr(e.message); } finally { setBusy(false); } };
+  const save = async () => { setBusy(true); setErr(''); try { const y = await api('/api/years', { method: 'POST', body: JSON.stringify(form) }); await localDb.setSetting(`revenue_basis:${y.id}`, pupils); try { await applyCatering(Number(y.id), pupils); } catch (x: any) { ctx.notify('أُنشئت السنة دون إدراج الإطعام: ' + x.message); } ctx.notify('أُنشئت السنة المالية' + (form.sourceYearId ? ' مع استنساخ التصنيف' : '')); setForm(null); await ctx.refresh(); setYearId(y.id); } catch (e: any) { setErr(e.message); } finally { setBusy(false); } };
   const exportYear = async (id: number, label: string) => { const data = await api(`/api/backup?year_id=${id}`); const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' })); a.download = `سنة-${label}.json`; a.click(); ctx.notify('تم تصدير بيانات السنة منفصلة'); };
   return <div className="space-y-3">
     
@@ -3313,8 +3407,10 @@ function Years({ ctx, setYearId, openModalSignal }: any) {
     {form && <Modal title="سنة مالية جديدة" onClose={() => setForm(null)}><div className="space-y-3">
       <div className="grid grid-cols-2 gap-2"><div><label className="lbl">السنة *</label><input className="inp" type="number" value={form.year} onChange={e => setForm({ ...form, year: Number(e.target.value), label: form.label || `السنة المالية ${e.target.value}` })} /></div>
       <div><label className="lbl">التسمية</label><input className="inp" value={form.label} onChange={e => setForm({ ...form, label: e.target.value })} placeholder={`السنة المالية ${form.year}`} /></div></div>
-      <div><label className="lbl">استنساخ التصنيف من سنة سابقة</label><select className="inp" value={form.sourceYearId} onChange={e => setForm({ ...form, sourceYearId: e.target.value ? Number(e.target.value) : '', withDefaults: false })}><option value="">— بدون استنساخ —</option>{ctx.state.years.map((y: any) => <option key={y.id} value={y.id}>{y.label}</option>)}</select></div>
+      <div><label className="lbl">استنساخ التصنيف من سنة سابقة</label><select className="inp" value={form.sourceYearId} onChange={e => { const id = e.target.value ? Number(e.target.value) : ''; setForm({ ...form, sourceYearId: id, withDefaults: false }); loadPupils(id); }}><option value="">— بدون استنساخ —</option>{ctx.state.years.map((y: any) => <option key={y.id} value={y.id}>{y.label}</option>)}</select></div>
       {!form.sourceYearId && <label className="flex items-center gap-2 text-sm font-bold"><input type="checkbox" checked={form.withDefaults} onChange={e => setForm({ ...form, withDefaults: e.target.checked })} /> إنشاء 13 باب إيرادات + 16 باب نفقات فارغة التسمية (قابلة للتعديل)</label>}
+      <PupilFields data={pupils} onChange={setPupils} />
+      <button type="button" className="btn-s w-full" onClick={() => setPupils({ ...pupils, counts: { ...ZERO_COUNTS } })}>تصفير الأعداد</button>
       {err && <p className="text-red-600 text-sm font-bold">{err}</p>}
       <button className="btn-p w-full" disabled={busy} onClick={save}>{busy ? 'جارٍ الإنشاء...' : 'إنشاء السنة'}</button>
     </div></Modal>}
