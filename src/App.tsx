@@ -1053,6 +1053,7 @@ function Shell({ theme, institutionId, institutions, activeInstitution, onSwitch
             {!canWrite && <span className="flex items-center gap-1 bg-gray-100 text-xs font-bold rounded-lg px-2 py-1"><Eye size={14} />اطلاع فقط</span>}
           </div>
         </header>
+        {section === 'dashboard' && year && <DashboardChips ctx={ctx} onYear={(id: number) => setYearId(id)} onNewYear={() => { setYearModalSignal(n => n + 1); setSection('years'); }} onEdit={() => setSection('revenues')} />}
         {canWrite && (year || section === 'years') && (
           <div className="no-print mb-3 ml-2.5 mr-auto w-fit max-w-full flex flex-wrap items-center gap-1.5">
           {year && section !== 'expenses' && (
@@ -1912,6 +1913,57 @@ function PupilFields({ data, onChange, disabled }: any) {
       {line('النفقات ب06: اعتماد الإطعام', r.total)}
     </div>
   </div>;
+}
+
+// لوحة القيادة: السنة المالية (قائمة منسدلة) ونظام المؤسسة (نافذة معطيات الإطعام)
+function DashboardChips({ ctx, onYear, onNewYear, onEdit }: any) {
+  const [menu, setMenu] = useState(false);
+  const [info, setInfo] = useState(false);
+  const [data, setData] = useState<any>(null);
+  useEffect(() => {
+    let alive = true;
+    setData(null);
+    localDb.getSetting<any>(`revenue_basis:${ctx.year.id}`).then(v => { if (alive) setData({ ...pupilData(v), saved: !!v }); }).catch(() => {});
+    return () => { alive = false; };
+  }, [ctx.year.id]);
+  const counts = data ? effectiveCounts(data) : ZERO_COUNTS;
+  const r = data ? computePupilRevenue(counts, data.rates) : null;
+  const chip = 'h-11 rounded-xl border-2 border-[#0ea5e9] bg-[#eaf7ff] dark:bg-[#0c2338] text-[#0369a1] dark:text-[#7dd3fc] font-head font-extrabold text-[13px] px-3 flex items-center justify-center gap-1';
+  const line = (label: string, value: any) => <div className="flex justify-between gap-2"><span>{label}</span><span className="whitespace-nowrap num">{value}</span></div>;
+  return (
+    <div className="no-print mb-3 grid grid-cols-2 gap-2">
+      <div className="relative">
+        <button type="button" className={`${chip} w-full`} aria-expanded={menu} onClick={() => setMenu(!menu)}>📅 السنة المالية {ctx.year.year} <ChevronDown size={15} /></button>
+        {menu && <>
+          <div className="fixed inset-0 z-30" onClick={() => setMenu(false)} />
+          <div className="absolute right-0 left-0 top-12 z-40 rounded-xl border-2 border-[#0ea5e9] bg-white dark:bg-[#0f1e38] shadow-xl overflow-hidden font-bold text-[14px]">
+            {ctx.state.years.map((y: any) => <button key={y.id} type="button" className="w-full h-11 px-3 flex justify-between items-center" onClick={() => { setMenu(false); onYear(y.id); }}><span>{y.year}</span>{y.id === ctx.year.id && <span>✓</span>}</button>)}
+            {ctx.canWrite && <button type="button" className="w-full h-11 px-3 text-right border-t text-[#0369a1] dark:text-[#7dd3fc]" onClick={() => { setMenu(false); onNewYear(); }}>➕ سنة مالية جديدة</button>}
+          </div>
+        </>}
+      </div>
+      <button type="button" className={chip} onClick={() => setInfo(true)}>🏫 {data?.saved ? REGIMES[data.regime] : 'نظام المؤسسة'}</button>
+      {info && <Modal title="معطيات الإطعام" onClose={() => setInfo(false)}>
+        <div className="space-y-2 text-[14px] font-bold">
+          {line('السنة المالية', ctx.year.year)}
+          {!data?.saved ? <p>لم تُحفظ أعداد التلاميذ بعد.</p> : <>
+            {line('نظام المؤسسة', REGIMES[data.regime])}
+            {line('داخلي ممنوح', counts.boarderGranted)}
+            {line('داخلي غير ممنوح', counts.boarderPaying)}
+            {line('نصف داخلي ممنوح', counts.halfGranted)}
+            {line('نصف داخلي غير ممنوح', counts.halfPaying)}
+            <div className="border-t pt-2 space-y-2">
+              {line('مساهمة الدولة', fmtDZD(r!.state))}
+              {line('المنح', fmtDZD(r!.grants))}
+              {line('مساهمة العائلات', fmtDZD(r!.families))}
+              {line('اعتماد الإطعام', fmtDZD(r!.total))}
+            </div>
+          </>}
+          <button type="button" className="btn-p w-full" onClick={() => { setInfo(false); onEdit(); }}>تعديل الأعداد</button>
+        </div>
+      </Modal>}
+    </div>
+  );
 }
 
 function PupilRevenueCard({ ctx }: any) {
