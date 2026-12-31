@@ -22,7 +22,7 @@ import './css/waterRipple.css';
 import { isSoundEnabled, playSoundFx, setSoundEnabled } from './lib/soundFx';
 import { useVoiceAssistant, type VoiceCommandResult } from './lib/useVoiceAssistant';
 
-type Section = 'dashboard'|'revenues'|'expenses'|'transfers'|'classification'|'credits'|'years'|'reports'|'audit'|'backup'|'settings'|'institutions';
+type Section = 'closing' | 'dashboard'|'revenues'|'expenses'|'transfers'|'classification'|'credits'|'years'|'reports'|'audit'|'backup'|'settings'|'institutions';
 const CACHE_KEY_PREFIX = 'dz-school-budget-cache-v1';
 const SETTINGS_KEY = 'dz-school-budget-settings-v1';
 const THEME_KEY = 'dz-school-budget-theme-v1';
@@ -896,7 +896,7 @@ function Shell({ theme, institutionId, institutions, activeInstitution, onSwitch
     ['dashboard', 'لوحة القيادة', LayoutDashboard], ['revenues', 'الإيرادات', TrendingUp], ['expenses', 'النفقات', TrendingDown],
     ['transfers', 'التحويلات', ArrowLeftRight], ['classification', 'الأبواب والمواد', FolderTree],
     ['credits', 'تخصيص اعتمادات النفقات', Wallet], ['years', 'السنوات المالية', CalendarRange],
-    ['reports', 'التقارير والكشوف', FileBarChart], ['audit', 'سجل العمليات والتعديلات', History], ['backup', 'النسخ الاحتياطي', DatabaseBackup],
+    ['reports', 'التقارير والكشوف', FileBarChart], ['closing', 'غلق السنة وخارج الميزانية', FileBarChart], ['audit', 'سجل العمليات والتعديلات', History], ['backup', 'النسخ الاحتياطي', DatabaseBackup],
     ['institutions', 'إدارة المؤسسات', Building2], ['settings', 'الإعدادات', Settings],
   ];
 
@@ -1133,6 +1133,7 @@ function Shell({ theme, institutionId, institutions, activeInstitution, onSwitch
           {section === 'credits' && <CreditsAllocations ctx={ctx} openModalSignal={allocModalSignal} presetItem={allocPreset} clearPreset={() => setAllocPreset(null)} />}
           {section === 'years' && <Years ctx={ctx} setYearId={setYearId} openModalSignal={yearModalSignal} />}
           {section === 'reports' && <Reports ctx={ctx} />}
+          {section === 'closing' && <ClosingDocs key={`${activeInstitution?.id}-${year.id}`} ctx={ctx} institution={activeInstitution} />}
           {section === 'audit' && <Audit ctx={ctx} />}
           {section === 'backup' && <Backup ctx={ctx} />}
           {section === 'institutions' && <InstitutionsPage ctx={ctx} openModalSignal={institutionModalSignal} />}
@@ -1316,6 +1317,172 @@ function CardProgress({ isRevenue, credit, achieved, pct }: any) {
   );
 }
 
+// غلق السنة: وضعية استهلاك الميزانية + الحسابات الخارجة عن الميزانية (سجل مستمر لا يرتبط بالسنة المالية)
+const SHB_ACCOUNTS: Record<string, string> = { '511': '511', '512': '512', lib: '512 — دعم المكتبات', '513': '513' };
+const SPECIAL_ROWS = [['b2', 'الفرع 02: نفقات تسيير أقسام الرياضة والدراسة'], ['b3a', 'الفرع 03: نفقات النشاط التربوي الاستثنائي'], ['b3b', 'الفرع 03: المنحة المدرسية للتجهيز'], ['b3c', 'الفرع 03: نفقات الكتاب المدرسي']];
+
+function ClosingDocs({ ctx, institution }: any) {
+  const key = `shb:${institution?.id}`;
+  const yearNo = Number(ctx.year.year);
+  const [tab, setTab] = useState('usage');
+  const [asOf, setAsOf] = useState(`${yearNo}-12-31`);
+  const [shb, setShb] = useState<any>(null);
+  const [account, setAccount] = useState('511');
+  const [form, setForm] = useState<any>({ date: todayStr(), finYear: String(yearNo), receipt: '', label: '', amount: '' });
+  const [pay, setPay] = useState<any>(null);
+  const [err, setErr] = useState('');
+  useEffect(() => {
+    let alive = true;
+    localDb.getSetting<any>(key).then(v => { if (alive) setShb({ treasury: '', rows: [], branches: {}, ...v }); }).catch(() => { if (alive) setErr('تعذّر تحميل السجل'); });
+    return () => { alive = false; };
+  }, [key]);
+  if (!shb) return <div className="card p-4 font-bold">{err || 'جارٍ التحميل...'}</div>;
+
+  const persist = async (next: any) => {
+    try { await localDb.setSetting(key, next); setShb(next); setErr(''); return true; }
+    catch { setErr('تعذّر الحفظ'); return false; }
+  };
+  const paid = (row: any, from: string, to: string) => row.payments.filter((p: any) => p.date >= from && p.date <= to).reduce((t: number, p: any) => t + p.amount, 0);
+  const remaining = (row: any) => row.date <= asOf ? row.amount - paid(row, '', asOf) : 0;
+  const rowsOf = (acc: string) => shb.rows.filter((r: any) => r.account === acc);
+  const balance = (acc: string) => rowsOf(acc).reduce((t: number, r: any) => t + remaining(r), 0);
+  const print = (title: string) => window.dispatchEvent(new CustomEvent('app-print', { detail: { title } }));
+  const addReceipt = async () => {
+    const amount = toCentimes(form.amount);
+    if (!form.date || !form.label.trim() || amount <= 0) { setErr('التاريخ والتعيين ومبلغ موجب إجبارية'); return; }
+    const row = { id: Date.now(), account, date: form.date, finYear: form.finYear, receipt: form.receipt, label: form.label.trim(), amount, payments: [] };
+    if (await persist({ ...shb, rows: [...shb.rows, row] })) setForm({ ...form, receipt: '', label: '', amount: '' });
+  };
+  const addPayment = async () => {
+    const amount = toCentimes(pay.amount);
+    const row = shb.rows.find((r: any) => r.id === pay.id);
+    const left = row.amount - row.payments.reduce((t: number, p: any) => t + p.amount, 0);
+    if (!pay.date || pay.date < row.date || amount <= 0) { setErr('تاريخ الدفع لا يسبق القبض، والمبلغ موجب'); return; }
+    if (amount > left) { setErr(`لا يمكن أن يصبح الرصيد سالباً. المتبقي: ${fmtDZD(left)}`); return; }
+    const rows = shb.rows.map((r: any) => r.id === pay.id ? { ...r, payments: [...r.payments, { date: pay.date, amount, note: pay.note }] } : r);
+    if (await persist({ ...shb, rows })) setPay(null);
+  };
+  const remove = async (row: any) => {
+    if (!window.confirm(row.payments.length ? 'إلغاء آخر دفع من هذا الوصل؟' : 'حذف هذا الوصل المسجل خطأ؟')) return;
+    const rows = row.payments.length
+      ? shb.rows.map((r: any) => r.id === row.id ? { ...r, payments: r.payments.slice(0, -1) } : r)
+      : shb.rows.filter((r: any) => r.id !== row.id);
+    await persist({ ...shb, rows });
+  };
+
+  const chapters = ctx.chapters.filter((c: any) => c.budget_type === 'expense').sort((a: any, b: any) => parseInt(a.code, 10) - parseInt(b.code, 10));
+  const chapterRows = chapters.map((c: any) => {
+    const st = sumStats(ctx.items.filter((i: any) => i.chapter_id === c.id).map((i: any) => ctx.statsByItem.get(i.id)).filter(Boolean));
+    return { key: c.id, label: `${c.code} — ${c.title}`, credit: st.governingCredit, used: st.paid };
+  });
+  const special = shb.branches[ctx.year.id] || {};
+  const specialRows = SPECIAL_ROWS.map(([k, label]) => ({ key: k, label, credit: special[k]?.credit || 0, used: special[k]?.used || 0 }));
+  const allRows = [...chapterRows, ...specialRows];
+  const totals = allRows.reduce((t: any, r: any) => ({ credit: t.credit + r.credit, used: t.used + r.used }), { credit: 0, used: 0 });
+  const pct = (used: number, credit: number) => credit > 0 ? `${Math.round((used / credit) * 1000) / 10}%` : '—';
+  const setSpecial = (k: string, field: string, value: string) => persist({ ...shb, branches: { ...shb.branches, [ctx.year.id]: { ...special, [k]: { ...special[k], [field]: toCentimes(value || '0') } } } });
+
+  const yearStart = `${asOf.slice(0, 4)}-01-01`;
+  const recap = Object.keys(SHB_ACCOUNTS).map(acc => {
+    const opening = rowsOf(acc).reduce((t: number, r: any) => t + (r.date < yearStart ? r.amount - r.payments.filter((p: any) => p.date < yearStart).reduce((a: number, p: any) => a + p.amount, 0) : 0), 0);
+    const income = rowsOf(acc).reduce((t: number, r: any) => t + (r.date >= yearStart && r.date <= asOf ? r.amount : 0), 0);
+    const out = rowsOf(acc).reduce((t: number, r: any) => t + paid(r, yearStart, asOf), 0);
+    return { acc, opening, income, out, closing: opening + income - out };
+  });
+
+  const table = (head: string[], body: any[][], foot?: any[]) => (
+    <div className="overflow-x-auto"><table className="w-full text-[12px] border-collapse">
+      <thead><tr>{head.map(h => <th key={h} className="border p-1">{h}</th>)}</tr></thead>
+      <tbody>{body.map((r, i) => <tr key={i}>{r.map((c, j) => <td key={j} className="border p-1 text-center">{c}</td>)}</tr>)}
+        {foot && <tr className="font-black">{foot.map((c, j) => <td key={j} className="border p-1 text-center">{c}</td>)}</tr>}
+      </tbody>
+    </table></div>
+  );
+  const field = (label: string, value: string, onChange: any, type = 'text') => (
+    <label className="block text-[13px] font-bold">{label}<input className="inp" type={type} inputMode={label.includes('المبلغ') ? 'decimal' : undefined} value={value} onChange={e => onChange(e.target.value)} /></label>
+  );
+  const open = shb.rows.filter((r: any) => r.account === account && r.amount > r.payments.reduce((t: number, p: any) => t + p.amount, 0) || r.account === account && r.payments.length);
+
+  return <div className="space-y-3">
+    <div className="no-print grid grid-cols-3 gap-2">
+      {[['usage', 'الاستهلاك'], ['shb', 'خارج الميزانية'], ['recap', 'الخلاصة']].map(([k, l]) => <button key={k} type="button" className={tab === k ? 'btn-p' : 'btn-s'} onClick={() => { setTab(k); setErr(''); setPay(null); }}>{l}</button>)}
+    </div>
+    {err && <p className="no-print font-bold text-red-600">{err}</p>}
+
+    {tab === 'usage' && <div className="card p-3 space-y-3 print-area">
+      <p className="font-black text-center">وضعية استهلاك ميزانية التسيير حسب الأبواب — موقوفة إلى غاية {yearNo}/12/31</p>
+      {table(['الباب', 'الاعتماد المفتوح', 'المستهلك', 'الرصيد', 'النسبة'],
+        allRows.map((r: any) => [r.label, fmtDZD(r.credit), fmtDZD(r.used), fmtDZD(r.credit - r.used), pct(r.used, r.credit)]),
+        ['المجموع العام', fmtDZD(totals.credit), fmtDZD(totals.used), fmtDZD(totals.credit - totals.used), pct(totals.used, totals.credit)])}
+      {ctx.canWrite && <details className="no-print"><summary className="font-bold">مبالغ الفرعين 02 و03 (تُدخل يدوياً)</summary>
+        {SPECIAL_ROWS.map(([k, label]) => <div key={k} className="grid grid-cols-2 gap-2 mt-2">
+          <p className="col-span-2 text-[12px] font-bold">{label}</p>
+          {['credit', 'used'].map(f => <input key={`${ctx.year.id}${k}${f}`} className="inp" inputMode="decimal" placeholder={f === 'credit' ? 'الاعتماد (دج)' : 'المستهلك (دج)'} defaultValue={special[k]?.[f] ? special[k][f] / 100 : ''} onBlur={e => setSpecial(k, f, e.target.value)} />)}
+        </div>)}
+      </details>}
+      <button type="button" className="no-print btn-p w-full" onClick={() => print('وضعية استهلاك ميزانية التسيير')}>طباعة / PDF</button>
+    </div>}
+
+    {tab !== 'usage' && <div className="no-print card p-3 space-y-2">
+      {field('الوضعية إلى غاية', asOf, setAsOf, 'date')}
+      <label className="block text-[13px] font-bold">رقم حساب الخزينة<input key={shb.treasury} className="inp" defaultValue={shb.treasury} disabled={!ctx.canWrite} onBlur={e => persist({ ...shb, treasury: e.target.value })} /></label>
+    </div>}
+
+    {tab === 'shb' && <>
+      <div className="no-print grid grid-cols-2 gap-2">
+        {Object.entries(SHB_ACCOUNTS).map(([k, l]) => <button key={k} type="button" className={account === k ? 'btn-p' : 'btn-s'} onClick={() => { setAccount(k); setPay(null); setErr(''); }}>{l}</button>)}
+      </div>
+      {ctx.canWrite && <details className="no-print card p-3"><summary className="font-black">➕ تسجيل وصل قبض في {SHB_ACCOUNTS[account]}</summary>
+        <div className="space-y-2 mt-2">
+          {field('تاريخ القبض', form.date, (v: string) => setForm({ ...form, date: v, finYear: v.slice(0, 4) }), 'date')}
+          {field('السنة المالية', form.finYear, (v: string) => setForm({ ...form, finYear: v }))}
+          {field('رقم الوصل', form.receipt, (v: string) => setForm({ ...form, receipt: v }))}
+          {field('التعيين (أدق التفاصيل وصاحب المبلغ)', form.label, (v: string) => setForm({ ...form, label: v }))}
+          {field('المبلغ (دج)', form.amount, (v: string) => setForm({ ...form, amount: v }))}
+          <button type="button" className="btn-p w-full" onClick={addReceipt}>حفظ</button>
+        </div>
+      </details>}
+      <div className="card p-3 space-y-3 print-area">
+        <p className="font-black text-center">الحسابات الخارجة عن الميزانية SHB — البند {SHB_ACCOUNTS[account]} — إلى غاية {asOf}</p>
+        {shb.treasury && <p className="hidden print:block">حساب الخزينة: {shb.treasury}</p>}
+        {table(['السنة المالية', 'رقم الوصل', 'التعيين', 'المبلغ'],
+          rowsOf(account).filter((r: any) => remaining(r) > 0).map((r: any) => [r.finYear, r.receipt, r.label, fmtDZD(remaining(r))]),
+          ['', '', `الرصيد إلى غاية ${asOf}`, fmtDZD(balance(account))])}
+        <button type="button" className="no-print btn-p w-full" onClick={() => print(`الحسابات الخارجة عن الميزانية — ${SHB_ACCOUNTS[account]}`)}>طباعة / PDF</button>
+      </div>
+      {ctx.canWrite && open.length > 0 && <div className="no-print card p-3 space-y-2">
+        <p className="font-black">عمليات الوصولات</p>
+        {open.map((r: any) => {
+          const left = r.amount - r.payments.reduce((t: number, p: any) => t + p.amount, 0);
+          return <div key={r.id} className="border rounded-xl p-2 space-y-2 text-[13px] font-bold">
+            <p>{r.receipt ? `وصل ${r.receipt} — ` : ''}{r.label}</p>
+            <p>المقبوض {fmtDZD(r.amount)} • المتبقي {fmtDZD(left)}</p>
+            <div className="grid grid-cols-2 gap-2">
+              <button type="button" className="btn-s" disabled={left <= 0} onClick={() => setPay({ id: r.id, date: todayStr(), amount: '', note: '' })}>دفع</button>
+              <button type="button" className="btn-s" onClick={() => remove(r)}>{r.payments.length ? 'إلغاء آخر دفع' : 'حذف'}</button>
+            </div>
+            {pay?.id === r.id && <div className="space-y-2">
+              {field('تاريخ الدفع', pay.date, (v: string) => setPay({ ...pay, date: v }), 'date')}
+              {field('المبلغ (دج)', pay.amount, (v: string) => setPay({ ...pay, amount: v }))}
+              {field('البيان', pay.note, (v: string) => setPay({ ...pay, note: v }))}
+              <button type="button" className="btn-p w-full" onClick={addPayment}>تأكيد الدفع</button>
+            </div>}
+          </div>;
+        })}
+      </div>}
+    </>}
+
+    {tab === 'recap' && <div className="card p-3 space-y-3 print-area">
+      <p className="font-black text-center">خلاصة الحسابات الخارجة عن الميزانية SHB إلى غاية {asOf}</p>
+      {shb.treasury && <p className="hidden print:block">حساب الخزينة: {shb.treasury}</p>}
+      {table(['البند', 'رصيد أول السنة', 'المداخيل', 'المصاريف', 'الرصيد'],
+        recap.map(r => [SHB_ACCOUNTS[r.acc], fmtDZD(r.opening), fmtDZD(r.income), fmtDZD(r.out), fmtDZD(r.closing)]),
+        ['المجموع', ...(['opening', 'income', 'out', 'closing'] as const).map(k => fmtDZD(recap.reduce((t, r) => t + r[k], 0)))])}
+      <button type="button" className="no-print btn-p w-full" onClick={() => print('خلاصة الحسابات الخارجة عن الميزانية')}>طباعة / PDF</button>
+    </div>}
+  </div>;
+}
+
 // الطباعة: ترويس رسمي أعلى الوثيقة، ومكان وتاريخ التحرير وتوقيع محرر الوثيقة أسفلها
 const PRINT_TITLES: Record<string, string> = { revenues: 'كشف الإيرادات', expenses: 'كشف النفقات', transfers: 'سجل التحويلات', credits: 'كشف اعتمادات النفقات' };
 const SIGNERS = { director: 'المدير - الآمر بالصرف', accountant: 'المقتصد - المسير المالي' };
@@ -1330,10 +1497,10 @@ function PrintFrame({ institution, year, title, section, children }: any) {
   const [open, setOpen] = useState(false);
   useEffect(() => {
     let alive = true;
-    const show = async () => {
+    const show = async (event?: any) => {
       const saved: any = await localDb.getSetting<any>(key).catch(() => null);
       if (!alive) return;
-      setInfo({ wilaya: saved?.wilaya || institution?.wilaya || '', mecano: saved?.mecano || '', place: saved?.place || institution?.commune || '', signer: saved?.signer || 'both', date: todayStr(), title });
+      setInfo({ wilaya: saved?.wilaya || institution?.wilaya || '', mecano: saved?.mecano || '', place: saved?.place || institution?.commune || '', signer: saved?.signer || 'both', date: todayStr(), title: event?.detail?.title || title });
       setContent('chapters');
       setOpen(true);
     };
