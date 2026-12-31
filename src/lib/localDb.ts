@@ -10,7 +10,7 @@ import { DEFAULT_REVENUE_CHAPTERS, DEFAULT_EXPENSE_CHAPTERS } from './defaultTem
 import { computeItemStats, sumStats } from './calc';
 
 const DB_NAME = 'budget_tasier_local_db';
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 
 // أسماء المخازن (Object Stores) الاثنا عشر المطلوبة بالضبط.
 // مبلغ موحَّد للرسائل: «دج» على يسار الرقم
@@ -29,6 +29,8 @@ export const STORES = {
   correctionLog: 'correction_log',
   paymentTracking: 'payment_tracking',
   settings: 'settings',
+  directorate512Authorizations: 'directorate_512_authorizations',
+  autoBackups: 'auto_backups',
 } as const;
 
 export type StoreName = typeof STORES[keyof typeof STORES];
@@ -97,6 +99,24 @@ function openDatabase(): Promise<IDBDatabase> {
 
       // المفتاح هنا نصّي (مثل 'current_institution_id') لا رقمي — إعدادات مفردة بصيغة مفتاح/قيمة.
       ensureStore(STORES.settings, 'key', false);
+
+      // سجل تراخيص المديرية الخاصة بتخصيص الحساب 512 (مع مفتاح منع الازدواج الفريد)
+      const auth512 = ensureStore(STORES.directorate512Authorizations);
+      if (auth512 && !auth512.indexNames.contains('idempotencyKey')) {
+        auth512.createIndex('idempotencyKey', 'idempotencyKey', { unique: true });
+      }
+      if (auth512 && !auth512.indexNames.contains('fiscalYear')) {
+        auth512.createIndex('fiscalYear', 'fiscalYear', { unique: false });
+      }
+      if (auth512 && !auth512.indexNames.contains('institutionId')) {
+        auth512.createIndex('institutionId', 'institutionId', { unique: false });
+      }
+
+      // سجل النسخ الاحتياطية التلقائية المحلية (آخر 5 نسخ مجمّعة خلال دقيقة)
+      const ab = ensureStore(STORES.autoBackups);
+      if (ab && !ab.indexNames.contains('institution_id')) {
+        ab.createIndex('institution_id', 'institution_id', { unique: false });
+      }
     };
 
     req.onsuccess = () => resolve(req.result);
@@ -676,4 +696,246 @@ export async function importInstitutionBackup(institutionId: number, rawBackup: 
     }
     throw new Error(`فشل الاستيراد (${err.message}) — تمت محاولة استعادة البيانات القديمة تلقائياً.`);
   }
+}
+
+
+// =================================================================================================
+// استبعاد بند «الكتاب المدرسي» من الإيرادات (تعطيل/إخفاء دون حذف السجلات التاريخية)
+// =================================================================================================
+export function isTextbookRevenueItem(item: { title?: string; code?: string } | null | undefined): boolean {
+  if (!item) return false;
+  const title = (item.title || '').trim();
+  return title.includes('الكتاب المدرسي') || title.includes('كتاب مدرسي');
+}
+
+// =================================================================================================
+// تخصيص الحساب 512 (مبالغ في انتظار التخصيص) بترخيص المديرية — مرن دون حصر بالباب 07
+// =================================================================================================
+export type Account512TargetType = 'budget_chapter_article' | 'extrabudgetary_target';
+
+export interface Account512AllocationInput {
+  allocationId: string;
+  institutionId: number;
+  fiscalYear: string;           // مثال: "2026"
+  amount: number;               // مبلغ التخصيص الموجب (دج)
+  authorizationRef: string;     // رقم/مرجع ترخيص المديرية (إلزامي)
+  authorizationDate: string;    // تاريخ الترخيص YYYY-MM-DD
+  targetType: Account512TargetType;
+  chapterCode?: string;         // أي باب داخل الميزانية عند اختيار budget_chapter_article
+  articleCode?: string;         // المادة إن وجدت
+  externalTargetLabel?: string; // وجهة خارج الأبواب عند اختيار extrabudgetary_target
+  notes?: string;
+}
+
+export interface Directorate512AuditRecord extends Account512AllocationInput {
+  id?: number;
+  idempotencyKey: string;
+  createdAt: string;
+  status: 'allocated';
+  balanceBefore: number;
+  balanceAfter: number;
+}
+
+export interface AllocationGuardState {
+  current512Balance: number;
+  existingKeys: Set<string>;
+}
+
+export function buildAllocationKey(input: Account512AllocationInput): string {
+  const ref = input.authorizationRef.trim().toUpperCase();
+  const target =
+    input.targetType === 'budget_chapter_article'
+      ? `${(input.chapterCode ?? '').trim()}:${(input.articleCode ?? '').trim()}`
+      : (input.externalTargetLabel ?? '').trim().toUpperCase();
+  return `${input.institutionId}|${input.fiscalYear.trim()}|${ref}|${target}|${input.amount.toFixed(2)}`;
+}
+
+export function validate512Allocation(
+  input: Account512AllocationInput,
+  state: AllocationGuardState
+): { ok: true; key: string } | { ok: false; reason: string } {
+  if (!(input.amount > 0)) {
+    return { ok: false, reason: 'مبلغ التخصيص يجب أن يكون أكبر من الصفر.' };
+  }
+  if (!input.authorizationRef.trim()) {
+    return { ok: false, reason: 'رقم/مرجع ترخيص المديرية إلزامي.' };
+  }
+  if (!input.authorizationDate.trim()) {
+    return { ok: false, reason: 'تاريخ ترخيص المديرية إلزامي.' };
+  }
+  if (input.targetType === 'budget_chapter_article' && !input.chapterCode?.trim()) {
+    return { ok: false, reason: 'يجب تحديد الباب عند التخصيص داخل الميزانية.' };
+  }
+  if (input.targetType === 'extrabudgetary_target' && !input.externalTargetLabel?.trim()) {
+    return { ok: false, reason: 'يجب تحديد الوجهة خارج الأبواب.' };
+  }
+  if (input.amount > state.current512Balance) {
+    return {
+      ok: false,
+      reason: 'المبلغ يتجاوز الرصيد المتاح في الحساب 512 (يُمنع الرصيد السالب).',
+    };
+  }
+
+  const key = buildAllocationKey(input);
+  if (state.existingKeys.has(key)) {
+    return {
+      ok: false,
+      reason: 'تم تسجيل هذا التخصيص مسبقاً بنفس مرجع الترخيص والوجهة والمبلغ.',
+    };
+  }
+
+  return { ok: true, key };
+}
+
+export async function list512Authorizations(
+  institutionId: number,
+  fiscalYear?: string
+): Promise<Directorate512AuditRecord[]> {
+  const rows = await getAllByIndex<Directorate512AuditRecord>(
+    STORES.directorate512Authorizations,
+    'institutionId',
+    institutionId
+  );
+  return rows
+    .filter((r) => !fiscalYear || String(r.fiscalYear) === String(fiscalYear))
+    .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+}
+
+export async function computeShb512AvailableCentimes(institutionId: number): Promise<number> {
+  const shb = (await getSetting<any>(`shb:${institutionId}`)) || { rows: [] };
+  const rows = Array.isArray(shb.rows) ? shb.rows : [];
+  return rows
+    .filter((r: any) => r.account === '512')
+    .reduce((sum: number, r: any) => {
+      const paid = Array.isArray(r.payments)
+        ? r.payments.reduce((t: number, p: any) => t + Number(p.amount || 0), 0)
+        : 0;
+      return sum + Math.max(0, Number(r.amount || 0) - paid);
+    }, 0);
+}
+
+export async function allocateAccount512WithAudit(
+  input: Account512AllocationInput
+): Promise<{ ok: true; record: Directorate512AuditRecord } | { ok: false; reason: string }> {
+  const currentCentimes = await computeShb512AvailableCentimes(input.institutionId);
+  const current512Balance = Number((currentCentimes / 100).toFixed(2));
+  const existing = await list512Authorizations(input.institutionId, input.fiscalYear);
+  const existingKeys = new Set(existing.map((e) => e.idempotencyKey));
+
+  const check = validate512Allocation(input, { current512Balance, existingKeys });
+  if (!check.ok) return check;
+
+  const amountCentimes = Math.round(input.amount * 100);
+  const balanceAfter = Number((current512Balance - input.amount).toFixed(2));
+  if (balanceAfter < 0) {
+    return { ok: false, reason: 'تعذر التنفيذ: النتيجة ستؤدي إلى رصيد سالب في الحساب 512.' };
+  }
+
+  // خصم آمن من وصولات الحساب 512 (الأقدم أولاً) مع إبقاء السجل المستقل لـ 511 و513 ودعم المكتبات
+  const shbKey = `shb:${input.institutionId}`;
+  const shb = (await getSetting<any>(shbKey)) || { treasury: '', rows: [], branches: {} };
+  let leftToDeduct = amountCentimes;
+  const targetLabel =
+    input.targetType === 'budget_chapter_article'
+      ? `تخصيص لـ باب ${input.chapterCode}${input.articleCode ? ` / مادة ${input.articleCode}` : ''} (ترخيص ${input.authorizationRef.trim()})`
+      : `تخصيص خارج الأبواب: ${input.externalTargetLabel} (ترخيص ${input.authorizationRef.trim()})`;
+
+  const updatedRows = (shb.rows || []).map((r: any) => {
+    if (r.account !== '512' || leftToDeduct <= 0) return r;
+    const paid = Array.isArray(r.payments)
+      ? r.payments.reduce((t: number, p: any) => t + Number(p.amount || 0), 0)
+      : 0;
+    const available = Math.max(0, Number(r.amount || 0) - paid);
+    if (available <= 0) return r;
+    const take = Math.min(available, leftToDeduct);
+    leftToDeduct -= take;
+    return {
+      ...r,
+      payments: [
+        ...(r.payments || []),
+        { date: input.authorizationDate, amount: take, note: targetLabel },
+      ],
+    };
+  });
+
+  if (leftToDeduct > 0) {
+    return { ok: false, reason: 'الرصيد الفعلي المتاح في وصولات 512 غير كافٍ لإتمام الخصم.' };
+  }
+
+  await setSetting(shbKey, { ...shb, rows: updatedRows });
+
+  const record: Directorate512AuditRecord = {
+    ...input,
+    authorizationRef: input.authorizationRef.trim(),
+    idempotencyKey: check.key,
+    createdAt: nowIso(),
+    status: 'allocated',
+    balanceBefore: current512Balance,
+    balanceAfter,
+  };
+
+  await add(STORES.directorate512Authorizations, record);
+  return { ok: true, record };
+}
+
+// =================================================================================================
+// النسخ الاحتياطية التلقائية المحلية (آخر 5 نسخ مجمّعة خلال دقيقة)
+// =================================================================================================
+export const MAX_AUTO_BACKUPS = 5;
+const AUTO_BACKUP_DEBOUNCE_MS = 60_000;
+
+export interface AutoBackupEntry {
+  id?: number;
+  institution_id: number;
+  created_at: string;
+  label: string;
+  data: LocalBackup;
+}
+
+export async function listAutoBackups(institutionId: number): Promise<AutoBackupEntry[]> {
+  const rows = await getAllByIndex<AutoBackupEntry>(
+    STORES.autoBackups,
+    'institution_id',
+    institutionId
+  );
+  return rows.sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
+}
+
+export async function recordAutoBackup(institutionId: number, label = 'حفظ تلقائي'): Promise<AutoBackupEntry[]> {
+  const backup = await exportInstitutionBackup(institutionId);
+  const existing = await listAutoBackups(institutionId);
+  const now = Date.now();
+
+  if (existing.length > 0 && now - new Date(existing[0].created_at).getTime() < AUTO_BACKUP_DEBOUNCE_MS) {
+    const updated: AutoBackupEntry = {
+      ...existing[0],
+      created_at: nowIso(),
+      label,
+      data: backup,
+    };
+    await put(STORES.autoBackups, updated);
+  } else {
+    await add(STORES.autoBackups, {
+      institution_id: institutionId,
+      created_at: nowIso(),
+      label,
+      data: backup,
+    });
+  }
+
+  const refreshed = await listAutoBackups(institutionId);
+  if (refreshed.length > MAX_AUTO_BACKUPS) {
+    for (const old of refreshed.slice(MAX_AUTO_BACKUPS)) {
+      if (old.id !== undefined) await remove(STORES.autoBackups, old.id);
+    }
+  }
+  return listAutoBackups(institutionId);
+}
+
+export async function restoreAutoBackup(institutionId: number, backupId: number) {
+  const entry = await getById<AutoBackupEntry>(STORES.autoBackups, backupId);
+  if (!entry || entry.institution_id !== institutionId) {
+    throw new Error('النسخة التلقائية غير موجودة لهذه المؤسسة');
+  }
+  return importInstitutionBackup(institutionId, entry.data);
 }
