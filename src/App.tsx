@@ -1404,8 +1404,8 @@ function ClosingDocs({ ctx, institution }: any) {
   const open = shb.rows.filter((r: any) => r.account === account && r.amount > r.payments.reduce((t: number, p: any) => t + p.amount, 0) || r.account === account && r.payments.length);
 
   return <div className="space-y-3">
-    <div className="no-print grid grid-cols-3 gap-2">
-      {[['usage', 'الاستهلاك'], ['shb', 'خارج الميزانية'], ['recap', 'الخلاصة']].map(([k, l]) => <button key={k} type="button" className={tab === k ? 'btn-p' : 'btn-s'} onClick={() => { setTab(k); setErr(''); setPay(null); }}>{l}</button>)}
+    <div className="no-print grid grid-cols-2 sm:grid-cols-4 gap-2">
+      {[['usage', 'الاستهلاك'], ['shb', 'خارج الميزانية'], ['alloc512', 'تخصيص 512'], ['recap', 'الخلاصة']].map(([k, l]) => <button key={k} type="button" className={tab === k ? 'btn-p' : 'btn-s'} onClick={() => { setTab(k); setErr(''); setPay(null); }}>{l}</button>)}
     </div>
     {err && <p className="no-print font-bold text-red-600">{err}</p>}
 
@@ -1471,6 +1471,8 @@ function ClosingDocs({ ctx, institution }: any) {
         })}
       </div>}
     </>}
+
+    {tab === 'alloc512' && <Account512Panel institution={institution} fiscalYear={String(yearNo)} currentBalanceCentimes={balance('512')} canWrite={ctx.canWrite} onAfterChange={async () => { const v = await localDb.getSetting<any>(key); setShb({ treasury: '', rows: [], branches: {}, ...v }); }} />}
 
     {tab === 'recap' && <div className="card p-3 space-y-3 print-area">
       <p className="font-black text-center">خلاصة الحسابات الخارجة عن الميزانية SHB إلى غاية {asOf}</p>
@@ -2253,7 +2255,7 @@ function Revenues({ ctx, openModalSignal }: any) {
       </div>
       <div className="space-y-2">
         {revChapters.map((c: any) => {
-          const its = sortItemsOfficialOrder(ctx.items.filter((i: any) => i.chapter_id === c.id), ctx.chapters);
+          const its = sortItemsOfficialOrder(ctx.items.filter((i: any) => i.chapter_id === c.id && !localDb.isTextbookRevenueItem(i)), ctx.chapters);
           const s = sumStats(its.map((i: any) => ctx.statsByItem.get(i.id)));
           const estimated = its.reduce((t: number, x: any) => { const st = ctx.statsByItem.get(x.id); return t + (st ? estimatedOf(st) : 0); }, 0);
           const isOpen = !!openChChapters[c.id];
@@ -3821,7 +3823,7 @@ function Backup({ ctx }: any) {
   return <div className="grid md:grid-cols-2 gap-3">
     <div className="card p-5 space-y-3">
       <h3 className="font-head font-extrabold flex items-center gap-2"><Download size={18} /> نسخة احتياطية مستقلة لمؤسسة «{ctx.activeInstitution?.name}»</h3>
-      <p className="text-sm text-gray-600">البيانات محفوظة في قاعدة بيانات سحابية دائمة، ومعروضة محلياً أيضاً للحفظ دون اتصال. هذه النسخة تشمل سنوات وبيانات المؤسسة النشطة حالياً فقط، وتتضمّن هوية المؤسسة للتحقق منها قبل أي استرجاع.</p>
+      <p className="text-sm text-gray-600">بياناتك محفوظة في هذا الهاتف فقط، فخذ نسخة احتياطية بانتظام. هذه النسخة تشمل سنوات وبيانات المؤسسة النشطة حالياً فقط، وتتضمّن هوية المؤسسة للتحقق منها قبل أي استرجاع.</p>
       <button className="btn-p w-full" onClick={() => exportAll()}>تنزيل نسخة احتياطية كاملة لهذه المؤسسة (كل سنواتها) — JSON</button>
       <button className="btn-s w-full" onClick={() => exportAll(ctx.year.id)}>تصدير السنة الحالية فقط ({ctx.year.label}) — JSON</button>
       <button className="btn-s w-full" onClick={exportExcelAll}><FileSpreadsheet size={15} className="inline" /> تصدير شامل Excel (السنة الحالية)</button>
@@ -4070,6 +4072,143 @@ function PinLockCard({ ctx }: any) {
           <button className="btn-p" onClick={savePin}>تفعيل القفل</button>
         </div>
       )}
+    </div>
+  );
+}
+
+
+// لوحة تخصيص مبالغ الحساب 512 (مرنة لأي باب/مادة أو وجهة خارج الأبواب بترخيص المديرية) + سجل التراخيص للطباعة
+function Account512Panel({ institution, fiscalYear, currentBalanceCentimes, canWrite, onAfterChange }: any) {
+  const [records, setRecords] = useState<localDb.Directorate512AuditRecord[]>([]);
+  const [amount, setAmount] = useState('');
+  const [authorizationRef, setAuthorizationRef] = useState('');
+  const [authorizationDate, setAuthorizationDate] = useState(todayStr());
+  const [targetType, setTargetType] = useState<localDb.Account512TargetType>('budget_chapter_article');
+  const [chapterCode, setChapterCode] = useState('');
+  const [articleCode, setArticleCode] = useState('');
+  const [externalTargetLabel, setExternalTargetLabel] = useState('');
+  const [notes, setNotes] = useState('');
+  const [err, setErr] = useState('');
+  const [ok, setOk] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  const load = async () => {
+    if (!institution?.id) return;
+    const rows = await localDb.list512Authorizations(Number(institution.id), fiscalYear);
+    setRecords(rows);
+  };
+  useEffect(() => { load(); }, [institution?.id, fiscalYear]);
+
+  const submit = async (e: any) => {
+    e.preventDefault();
+    setErr(''); setOk('');
+    const amt = Number(amount);
+    if (!Number.isFinite(amt) || amt <= 0) { setErr('أدخل مبلغاً صحيحاً أكبر من الصفر.'); return; }
+    setBusy(true);
+    try {
+      const res = await localDb.allocateAccount512WithAudit({
+        allocationId: `512-${Date.now()}`,
+        institutionId: Number(institution.id),
+        fiscalYear,
+        amount: amt,
+        authorizationRef,
+        authorizationDate,
+        targetType,
+        chapterCode: targetType === 'budget_chapter_article' ? chapterCode : undefined,
+        articleCode: targetType === 'budget_chapter_article' ? articleCode : undefined,
+        externalTargetLabel: targetType === 'extrabudgetary_target' ? externalTargetLabel : undefined,
+        notes: notes.trim() || undefined,
+      });
+      if (!res.ok) { setErr(res.reason); return; }
+      setOk(`تم تخصيص ${amt.toLocaleString('fr-DZ')} دج بنجاح — الرصيد المتبقي في 512: ${res.record.balanceAfter.toLocaleString('fr-DZ')} دج.`);
+      setAmount(''); setAuthorizationRef(''); setChapterCode(''); setArticleCode(''); setExternalTargetLabel(''); setNotes('');
+      await load();
+      await onAfterChange?.();
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="space-y-3">
+      {canWrite && (
+        <form onSubmit={submit} className="no-print card p-3 space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="font-head font-extrabold text-[14px]">تخصيص مبالغ الحساب 512 (بترخيص المديرية)</h3>
+            <span className="text-[12.5px] font-bold num bg-sky-50 dark:bg-[#0c2338] px-2.5 py-1 rounded-lg">
+              الرصيد المتاح: {fmtDZD(currentBalanceCentimes)}
+            </span>
+          </div>
+          {err && <p className="text-red-600 text-[13px] font-bold">{err}</p>}
+          {ok && <p className="text-emerald-700 text-[13px] font-bold">{ok}</p>}
+          <div className="grid sm:grid-cols-2 gap-2">
+            <label className="text-[12.5px] font-bold">المبلغ المخصّص (دج)<input className="inp num" type="number" step="0.01" min="0.01" value={amount} onChange={e => setAmount(e.target.value)} required /></label>
+            <label className="text-[12.5px] font-bold">رقم/مرجع ترخيص المديرية<input className="inp" value={authorizationRef} onChange={e => setAuthorizationRef(e.target.value)} placeholder="مثال: 124/2026" required /></label>
+            <label className="text-[12.5px] font-bold">تاريخ الترخيص<input className="inp" type="date" value={authorizationDate} onChange={e => setAuthorizationDate(e.target.value)} required /></label>
+            <label className="text-[12.5px] font-bold">نوع الوجهة
+              <select className="inp" value={targetType} onChange={e => setTargetType(e.target.value as localDb.Account512TargetType)}>
+                <option value="budget_chapter_article">داخل الميزانية (أي باب / مادة)</option>
+                <option value="extrabudgetary_target">وجهة خارج أبواب النفقات</option>
+              </select>
+            </label>
+            {targetType === 'budget_chapter_article' ? (
+              <>
+                <label className="text-[12.5px] font-bold">الباب<input className="inp" value={chapterCode} onChange={e => setChapterCode(e.target.value)} placeholder="مثال: 07 أو 03" required /></label>
+                <label className="text-[12.5px] font-bold">المادة (اختياري)<input className="inp" value={articleCode} onChange={e => setArticleCode(e.target.value)} placeholder="مثال: 01" /></label>
+              </>
+            ) : (
+              <label className="text-[12.5px] font-bold sm:col-span-2">الوجهة خارج الأبواب<input className="inp" value={externalTargetLabel} onChange={e => setExternalTargetLabel(e.target.value)} placeholder="مثال: تسوية/استرجاع حسب ترخيص المديرية" required /></label>
+            )}
+            <label className="text-[12.5px] font-bold sm:col-span-2">ملاحظات (اختياري)<input className="inp" value={notes} onChange={e => setNotes(e.target.value)} /></label>
+          </div>
+          <button type="submit" className="btn-p w-full" disabled={busy || currentBalanceCentimes <= 0}>
+            {busy ? 'جارٍ الحفظ...' : 'تسجيل تخصيص الحساب 512'}
+          </button>
+        </form>
+      )}
+
+      <div className="card p-3 space-y-2 print-area">
+        <p className="font-black text-center">سجل تراخيص المديرية — تخصيص مبالغ الحساب 512 — السنة {fiscalYear}</p>
+        <div className="overflow-x-auto">
+          <table className="w-full text-[12px] border-collapse">
+            <thead>
+              <tr>
+                <th className="border p-1">#</th>
+                <th className="border p-1">مرجع الترخيص</th>
+                <th className="border p-1">التاريخ</th>
+                <th className="border p-1">الوجهة المعتمدة</th>
+                <th className="border p-1">الرصيد قبل</th>
+                <th className="border p-1">المخصّص</th>
+                <th className="border p-1">الرصيد بعد</th>
+                <th className="border p-1">ملاحظات</th>
+              </tr>
+            </thead>
+            <tbody>
+              {records.length === 0 ? (
+                <tr><td colSpan={8} className="border p-2 text-center text-gray-500">لا توجد تخصيصات مسجّلة للحساب 512 في هذه السنة.</td></tr>
+              ) : records.map((r, i) => (
+                <tr key={r.idempotencyKey}>
+                  <td className="border p-1 text-center">{i + 1}</td>
+                  <td className="border p-1 text-center">{r.authorizationRef}</td>
+                  <td className="border p-1 text-center num">{r.authorizationDate}</td>
+                  <td className="border p-1 text-center">
+                    {r.targetType === 'budget_chapter_article'
+                      ? `باب ${r.chapterCode}${r.articleCode ? ` / مادة ${r.articleCode}` : ''}`
+                      : r.externalTargetLabel || 'خارج الأبواب'}
+                  </td>
+                  <td className="border p-1 text-center num">{r.balanceBefore.toLocaleString('fr-DZ')} دج</td>
+                  <td className="border p-1 text-center num font-bold">{r.amount.toLocaleString('fr-DZ')} دج</td>
+                  <td className="border p-1 text-center num">{r.balanceAfter.toLocaleString('fr-DZ')} دج</td>
+                  <td className="border p-1 text-center">{r.notes || '—'}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <button type="button" className="no-print btn-p w-full" onClick={() => window.dispatchEvent(new CustomEvent('app-print', { detail: { title: 'سجل تراخيص المديرية — الحساب 512' } }))}>
+          طباعة / PDF
+        </button>
+      </div>
     </div>
   );
 }
