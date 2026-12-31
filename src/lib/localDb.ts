@@ -562,6 +562,7 @@ export interface LocalBackup {
   transfers: any[]; allocations: any[]; council_meetings: any[]; correction_log: any[]; payment_tracking: any[];
   revenue_basis?: Record<string, any>;
   print_info?: any;
+  shb?: any;
 }
 
 export async function exportInstitutionBackup(institutionId: number): Promise<LocalBackup> {
@@ -588,6 +589,7 @@ export async function exportInstitutionBackup(institutionId: number): Promise<Lo
   return {
     revenue_basis: revenueBasis,
     print_info: await getSetting(`print_info:${institutionId}`),
+    shb: await getSetting(`shb:${institutionId}`),
     app: 'budget-tasier-local', version: 1, exported_at: nowIso(), institution,
     fiscal_years: years, chapters: filterByYear(allChapters), items: filterByYear(allItems),
     revenues: filterByYear(allRevenues), expenses, transfers: filterByYear(allTransfers),
@@ -631,6 +633,7 @@ export async function importInstitutionBackup(institutionId: number, rawBackup: 
       await remove(STORES.fiscalYears, y.id).catch(() => {});
     }
 
+  const shbIds = new Map<any, any>();
   if (backup.print_info) await setSetting(`print_info:${institutionId}`, backup.print_info);
     const yearIdMap = new Map<number, number>();
     for (const y of fiscalYears) {
@@ -639,6 +642,11 @@ export async function importInstitutionBackup(institutionId: number, rawBackup: 
       yearIdMap.set(oldId, Number(created.id));
       const basis = backup.revenue_basis?.[oldId];
       if (basis) await setSetting(`revenue_basis:${created.id}`, basis);
+      shbIds.set(String(oldId), created.id);
+    }
+    if (backup.shb) {
+      const branches = Object.fromEntries(Object.entries(backup.shb.branches || {}).map(([id, v]) => [shbIds.get(id) ?? id, v]));
+      await setSetting(`shb:${institutionId}`, { ...backup.shb, branches });
     }
     const chapterIdMap = new Map<number, number>();
     for (const c of chapters) {
