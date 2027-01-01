@@ -16,7 +16,7 @@ function fmtDZD(centimes: number): string {
   return `\u2067\u2066${clean}\u2069 دج\u2069`;
 }
 import { formatAmountInput, handleAmountInputChange } from './lib/amountInput';
-import { computeItemStats, sumStats, sortItemsOfficialOrder, sortChaptersOfficialOrder, computeDistributionSummary, computePupilRevenue, DEFAULT_PUPIL_RATES } from './lib/calc';
+import { computeItemStats, sumStats, sortItemsOfficialOrder, sortChaptersOfficialOrder, computeDistributionSummary } from './lib/calc';
 import { consumptionColor, isConsumptionOverrun, allocationColor, BUDGET_OVERRUN_BLINK_CLASS } from './lib/budgetColors';
 import './css/waterRipple.css';
 import { isSoundEnabled, playSoundFx, setSoundEnabled } from './lib/soundFx';
@@ -691,11 +691,39 @@ function InstitutionPicker({ institutions, err, onSelect, onRefresh, theme }: an
   // (قائمة الاختيار + زر الإضافة اليدوي) دون أي تغيير آخر.
   const isFirstEverOpen = institutions.length === 0;
   useEffect(() => { if (isFirstEverOpen && !form) setForm({ name: '', type: 'ثانوية', wilaya: '', commune: '', code: '' }); }, [isFirstEverOpen]);
+  const [pupils, setPupils] = useState<any>(() => pupilData());
+  const [later, setLater] = useState(false);
+  const restoreFirst = async (f?: File) => {
+    if (!f) return;
+    setBusy(true); setFErr('');
+    try {
+      const raw = JSON.parse(await f.text());
+      const data = raw?.data ?? raw?.backup ?? raw;
+      if (Array.isArray(data?.institutions)) {
+        await api('/api/backup', { method: 'POST', body: JSON.stringify({ data, confirm: true, fullSystemRestore: true }) });
+        await onRefresh();
+      } else {
+        if (!Array.isArray(data?.fiscal_years)) throw new Error('ملف النسخة الاحتياطية غير صالح');
+        const src = data.institution || {};
+        const { institution } = await localDb.createInstitution({ name: src.name || 'مؤسسة مسترجعة', type: src.type || 'ثانوية', code: src.code, wilaya: src.wilaya, commune: src.commune });
+        await localDb.importInstitutionBackup(Number(institution.id), data);
+        await onRefresh();
+        onSelect(Number(institution.id));
+      }
+      setForm(null);
+    } catch (e: any) { setFErr(e.message || 'تعذّر الاسترجاع'); } finally { setBusy(false); }
+  };
   const create = async () => {
     setBusy(true); setFErr('');
     try {
       if (!form.name.trim()) throw new Error('الاسم الرسمي للمؤسسة إجباري');
       const inst = await api('/api/institutions', { method: 'POST', body: JSON.stringify(form) });
+      try {
+        const years: any[] = await localDb.listFiscalYears(inst.id) as any[];
+        const data = later ? { ...pupils, counts: { ...ZERO_COUNTS } } : pupils;
+        await localDb.setSetting(`revenue_basis:${years[0].id}`, data);
+        if (!pupilsMissing(data) && data.regime !== 'external') await applyCatering(Number(years[0].id), data);
+      } catch (e: any) { alert('أُنشئت المؤسسة، لكن تعذّر حفظ التعداد: ' + e.message); }
       await onRefresh();
       setForm(null);
       onSelect(inst.id);
@@ -705,10 +733,13 @@ function InstitutionPicker({ institutions, err, onSelect, onRefresh, theme }: an
     <div className="min-h-screen flex items-center justify-center p-4" style={{ background: 'linear-gradient(160deg,#081429,#10275a 45%,#eef6fd)' }}>
       <div className="card w-full max-w-2xl p-7">
         {isFirstEverOpen ? (
-          <div className="flex items-start gap-3 mb-4">
-            <div className="w-12 h-12 rounded-2xl bg-green-800 text-white grid place-items-center"><Sparkles size={26} /></div>
-            <div className="flex-1"><h1 className="font-head font-black text-xl leading-tight">مرحباً بك في تطبيق ميزانية التسيير</h1><p className="text-sm text-gray-500">دفترك المالي الشخصي الكامل، يعمل بالكامل على جهازك دون أي خادم أو إنترنت. لنبدأ بإنشاء مؤسستك الأولى، ثم نفتح أول سنة مالية لها تلقائياً.</p></div>
-            <ThemeToggle theme={theme} />
+          <div className="mb-4">
+            <div className="flex justify-between items-center mb-3">
+              <div className="w-12 h-12 rounded-2xl bg-green-800 text-white grid place-items-center"><Sparkles size={26} /></div>
+              <ThemeToggle theme={theme} />
+            </div>
+            <h1 className="font-head font-black text-xl leading-tight">مرحباً بك في تطبيق ميزانية التسيير</h1>
+            <p className="text-sm text-gray-500">يعمل دون إنترنت، وبياناتك تبقى على جهازك. لنبدأ بإنشاء مؤسستك الأولى.</p>
           </div>
         ) : (
           <div className="flex items-start gap-3 mb-4">
@@ -730,6 +761,11 @@ function InstitutionPicker({ institutions, err, onSelect, onRefresh, theme }: an
             ))}
           </div>
         )}
+        {isFirstEverOpen && (
+          <label className="btn-s w-full block text-center mb-3 cursor-pointer">📂 استرجاع نسخة احتياطية
+            <input type="file" accept=".json,application/json" className="hidden" disabled={busy} onChange={e => restoreFirst(e.target.files?.[0])} />
+          </label>
+        )}
         {!form ? (
           activeList.length < localDb.MAX_INSTITUTIONS && <button className="btn-p w-full" onClick={() => { setForm({ name: '', type: 'ثانوية', wilaya: '', commune: '', code: '' }); setFErr(''); }}><Plus size={16} className="inline" /> {isFirstEverOpen ? 'أنشئ مؤسستك الأولى' : 'إضافة مؤسسة جديدة'}</button>
         ) : (
@@ -738,10 +774,12 @@ function InstitutionPicker({ institutions, err, onSelect, onRefresh, theme }: an
             <div className="grid sm:grid-cols-2 gap-2">
               <div className="sm:col-span-2"><label className="lbl">الاسم الرسمي *</label><input className="inp" value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} placeholder="مثال: ثانوية ..." autoFocus /></div>
               <div><label className="lbl">نوع المؤسسة</label><select className="inp" value={form.type} onChange={e => setForm({ ...form, type: e.target.value })}><option value="ثانوية">ثانوية</option><option value="متوسطة">متوسطة</option></select></div>
-              <div><label className="lbl">رمز المؤسسة</label><input className="inp" value={form.code} onChange={e => setForm({ ...form, code: e.target.value })} placeholder="مثال: 16A001" /></div>
-              <div><label className="lbl">الولاية</label><input className="inp" value={form.wilaya} onChange={e => setForm({ ...form, wilaya: e.target.value })} /></div>
+              <div><label className="lbl">الرقم الميكانوغرافي</label><input className="inp" value={form.code} onChange={e => setForm({ ...form, code: e.target.value })} placeholder="مثال: 16A001" /></div>
+              <div><label className="lbl">الولاية</label><input className="inp" list="wilayas" placeholder="اختر أو اكتب" value={form.wilaya} onChange={e => setForm({ ...form, wilaya: e.target.value })} /><datalist id="wilayas">{'أدرار,الشلف,الأغواط,أم البواقي,باتنة,بجاية,بسكرة,بشار,البليدة,البويرة,تمنراست,تبسة,تلمسان,تيارت,تيزي وزو,الجزائر,الجلفة,جيجل,سطيف,سعيدة,سكيكدة,سيدي بلعباس,عنابة,قالمة,قسنطينة,المدية,مستغانم,المسيلة,معسكر,ورقلة,وهران,البيض,إليزي,برج بوعريريج,بومرداس,الطارف,تندوف,تيسمسيلت,الوادي,خنشلة,سوق أهراس,تيبازة,ميلة,عين الدفلى,النعامة,عين تموشنت,غرداية,غليزان,تيميمون,برج باجي مختار,أولاد جلال,بني عباس,عين صالح,عين قزام,تقرت,جانت,المغير,المنيعة'.split(',').map(w => <option key={w} value={w} />)}</datalist></div>
               <div><label className="lbl">البلدية</label><input className="inp" value={form.commune} onChange={e => setForm({ ...form, commune: e.target.value })} /></div>
             </div>
+            <PupilFields data={pupils} disabled={later} onChange={setPupils} />
+            <label className="flex items-center gap-2 text-[13px] font-bold"><input type="checkbox" checked={later} onChange={e => setLater(e.target.checked)} /> لا أعرف العدد الآن (أدخله لاحقاً)</label>
             {fErr && <p className="text-red-600 text-sm font-bold">{fErr}</p>}
             <div className="flex gap-2"><button className="btn-p flex-1" disabled={busy} onClick={create}>{busy ? 'جارٍ الإنشاء...' : 'إنشاء وفتح المؤسسة'}</button>{!isFirstEverOpen && <button className="btn-s" onClick={() => setForm(null)}>إلغاء</button>}</div>
           </div>
@@ -1993,11 +2031,20 @@ const AUTO_REF = 'AUTO-CATERING';
 const REGIMES: Record<string, string> = { both: 'داخلي ونصف داخلي', half: 'نصف داخلي', boarding: 'داخلي', external: 'خارجي' };
 const ZERO_COUNTS = { boarderGranted: 0, boarderPaying: 0, halfGranted: 0, halfPaying: 0 };
 
-function pupilData(saved?: any) {
-  const rates = { ...DEFAULT_PUPIL_RATES, ...saved?.rates };
-  if (rates.stateBoarder === 2304000) rates.stateBoarder = DEFAULT_PUPIL_RATES.stateBoarder; // تصحيح التعريفة المحفوظة سابقاً
-  return { regime: saved?.regime || 'both', counts: { ...ZERO_COUNTS, ...saved?.counts }, rates };
+// المنحة (سنتيم): الممنوح يأخذها كاملة، وغير الممنوح تُنقص منها مساهمة عائلته
+const DEFAULT_PUPIL_RATES = { grantBoarder: 3369600, grantHalf: 1324800, shareBoarder: 129600, shareHalf: 64800 };
+
+function computePupilRevenue(c: any, x: any) {
+  const grants = c.boarderGranted * x.grantBoarder + c.boarderPaying * (x.grantBoarder - x.shareBoarder) + c.halfGranted * x.grantHalf + c.halfPaying * (x.grantHalf - x.shareHalf);
+  const families = c.boarderPaying * x.shareBoarder + c.halfPaying * x.shareHalf;
+  return { state: 0, grants, families, total: grants + families };
 }
+
+function pupilData(saved?: any) {
+  return { regime: saved?.regime || 'both', counts: { ...ZERO_COUNTS, ...saved?.counts }, rates: { ...DEFAULT_PUPIL_RATES, ...saved?.rates } };
+}
+
+const pupilsMissing = (d: any) => d.regime !== 'external' && !Object.values(effectiveCounts(d)).some((n: any) => n > 0);
 
 function effectiveCounts(data: any) {
   const boarding = data.regime === 'both' || data.regime === 'boarding';
@@ -2058,17 +2105,16 @@ function PupilFields({ data, onChange, disabled }: any) {
       {half && input('counts', 'halfGranted', 'نصف داخلي ممنوح')}
       {half && input('counts', 'halfPaying', 'نصف داخلي غير ممنوح')}
     </div>
-    <details className="text-[13px]"><summary className="font-bold">التعريفة السنوية لكل تلميذ (دج)</summary>
+    <details className="text-[13px]"><summary className="font-bold">المبلغ السنوي لكل تلميذ (دج)</summary>
       <div className="grid grid-cols-2 gap-2 mt-2">
-        {input('rates', 'stateBoarder', 'الدولة: داخلي', 100)}
-        {input('rates', 'stateHalf', 'الدولة: نصف داخلي', 100)}
-        {input('rates', 'familyBoarder', 'المنحة/العائلة: داخلي', 100)}
-        {input('rates', 'familyHalf', 'المنحة/العائلة: نصف داخلي', 100)}
+        {input('rates', 'grantBoarder', 'المنحة: داخلي', 100)}
+        {input('rates', 'grantHalf', 'المنحة: نصف داخلي', 100)}
+        {input('rates', 'shareBoarder', 'مساهمة العائلة: داخلي', 100)}
+        {input('rates', 'shareHalf', 'مساهمة العائلة: نصف داخلي', 100)}
       </div>
     </details>
     <div className="rounded-xl border-2 border-emerald-600 p-3 text-[13px] font-bold space-y-1">
-      {line('الإيرادات ب01: مساهمة الدولة', r.state)}
-      {line('الإيرادات ب01: المنح', r.grants)}
+      {line('الإيرادات ب01 م2: المنحة الوطنية', r.grants)}
       {line('الإيرادات ب07: العائلات', r.families)}
       {line('النفقات ب06: اعتماد الإطعام', r.total)}
     </div>
@@ -2102,7 +2148,7 @@ function DashboardChips({ ctx, onYear, onNewYear, onEdit }: any) {
           </div>
         </>}
       </div>
-      <button type="button" className={chip} onClick={() => setInfo(true)}>🏫 {data?.saved ? REGIMES[data.regime] : 'نظام المؤسسة'}</button>
+      <button type="button" className={chip} onClick={() => setInfo(true)}>{data && pupilsMissing(data) ? '⚠️ أدخل تعداد التلاميذ' : `🏫 ${data ? REGIMES[data.regime] : 'نظام المؤسسة'}`}</button>
       {info && <Modal title="معطيات الإطعام" onClose={() => setInfo(false)}>
         <div className="space-y-2 text-[14px] font-bold">
           {line('السنة المالية', ctx.year.year)}
@@ -2113,8 +2159,7 @@ function DashboardChips({ ctx, onYear, onNewYear, onEdit }: any) {
             {line('نصف داخلي ممنوح', counts.halfGranted)}
             {line('نصف داخلي غير ممنوح', counts.halfPaying)}
             <div className="border-t pt-2 space-y-2">
-              {line('مساهمة الدولة', fmtDZD(r!.state))}
-              {line('المنح', fmtDZD(r!.grants))}
+              {line('المنحة الوطنية', fmtDZD(r!.grants))}
               {line('مساهمة العائلات', fmtDZD(r!.families))}
               {line('اعتماد الإطعام', fmtDZD(r!.total))}
             </div>
@@ -2158,9 +2203,11 @@ function PupilRevenueCard({ ctx }: any) {
     finally { setBusy(false); }
   };
   return (
-    <div className="no-print rounded-2xl border-2 border-[#0ea5e9] p-3 space-y-3">
+    <div className={`no-print rounded-2xl border-2 border-[#0ea5e9] p-3 space-y-3 ${pupilsMissing(data) ? 'pupil-blink' : ''}`}>
+      <style>{'@keyframes pupil-blink{50%{background:rgba(245,158,11,.35);border-color:#f59e0b}}.pupil-blink{animation:pupil-blink .8s ease-in-out 4}'}</style>
       <button type="button" onClick={() => setOpen(!open)} className="w-full flex flex-col items-center gap-1 font-head font-extrabold">
-        <span>حساب الإيرادات (العدد × التعريفة)</span><span className="whitespace-nowrap">{fmtDZD(total)}</span>
+        <span>🍽️ تعداد التلاميذ والمنحة {open ? '▲' : '▼'}</span>
+        {pupilsMissing(data) && <span className="text-[12px]">اضغط هنا لإدخال التعداد وحساب الإيرادات</span>}<span className="whitespace-nowrap">{fmtDZD(total)}</span>
       </button>
       {open && <>
         <PupilFields data={data} disabled={!ctx.canWrite} onChange={(v: any) => { setMsg(''); setData(v); }} />
@@ -3832,7 +3879,7 @@ function Backup({ ctx }: any) {
     <div className="card p-5 space-y-3">
       <h3 className="font-head font-extrabold flex items-center gap-2"><Upload size={18} /> استرجاع نسخة احتياطية (لهذه المؤسسة فقط)</h3>
       {!ctx.isAdmin ? <p className="text-sm text-amber-700 bg-amber-50 border border-amber-200 rounded-xl p-3">الاسترجاع مخصص لدور «مدير» فقط.</p> : <>
-        <p className="text-sm text-gray-600">يتم فحص سلامة الملف وتوافقه، والتحقق من أن رمز المؤسسة في الملف يطابق «{ctx.activeInstitution?.name}» النشطة حالياً، قبل عرض الملخص. لن تتأثر أي مؤسسة أخرى. لا يُستبدل أي شيء قبل تأكيدك الصريح.</p>
+        <p className="text-sm text-gray-600">يتم فحص سلامة الملف وتوافقه، والتحقق من أن الرقم الميكانوغرافي في الملف يطابق «{ctx.activeInstitution?.name}» النشطة حالياً، قبل عرض الملخص. لن تتأثر أي مؤسسة أخرى. لا يُستبدل أي شيء قبل تأكيدك الصريح.</p>
         <input ref={fileRef} type="file" className="hidden" accept=".json" onChange={e => e.target.files?.[0] && checkFile(e.target.files[0])} />
         <button className="btn-s w-full" disabled={busy} onClick={() => fileRef.current?.click()}>{busy ? 'جارٍ الفحص...' : 'اختيار ملف نسخة احتياطية (JSON)'}</button>
         {checkResult && <div className="bg-amber-50 border border-amber-200 rounded-xl p-3 text-sm">
@@ -3964,7 +4011,7 @@ function InstitutionsPage({ ctx, openModalSignal }: any) {
         <div><label className="lbl">الاسم الرسمي *</label><input className="inp" value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} /></div>
         <div className="grid grid-cols-2 gap-2">
           <div><label className="lbl">نوع المؤسسة</label><select className="inp" value={form.type || ''} onChange={e => setForm({ ...form, type: e.target.value })}><option value="">—</option><option value="ثانوية">ثانوية</option><option value="متوسطة">متوسطة</option><option value="أخرى">أخرى</option></select></div>
-          <div><label className="lbl">رمز المؤسسة</label><input className="inp" value={form.code || ''} onChange={e => setForm({ ...form, code: e.target.value })} /></div>
+          <div><label className="lbl">الرقم الميكانوغرافي</label><input className="inp" value={form.code || ''} onChange={e => setForm({ ...form, code: e.target.value })} /></div>
           <div><label className="lbl">الولاية</label><input className="inp" value={form.wilaya || ''} onChange={e => setForm({ ...form, wilaya: e.target.value })} /></div>
           <div><label className="lbl">البلدية</label><input className="inp" value={form.commune || ''} onChange={e => setForm({ ...form, commune: e.target.value })} /></div>
         </div>
