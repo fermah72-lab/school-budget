@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 const CLIENT_ID = '906550892904-s8qq3lk4r2ujlpej6daue4rmn854nrda.apps.googleusercontent.com';
 const CFG = 'drive_cfg';
@@ -144,6 +144,8 @@ export function DriveAgent({ getData }: { getData: Props['getData'] }) {
   const [exit, setExit] = useState(false);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState('');
+  const [done, setDone] = useState(false);
+  const leaving = useRef(false);
 
   useEffect(() => {
     let seen = '', since = 0;
@@ -167,14 +169,14 @@ export function DriveAgent({ getData }: { getData: Props['getData'] }) {
 
   useEffect(() => {
     // يُضاف حاجز في سجل التصفح عند أول لمسة، فيفتح زر الرجوع واجهة الخروج
-    const arm = () => { if (!history.state?.guard) history.pushState({ guard: true }, ''); };
-    const back = () => { setMsg(''); setExit(true); };
+    const arm = () => { if (!leaving.current && !history.state?.guard) history.pushState({ guard: true }, ''); };
+    const back = () => { if (leaving.current) return; setMsg(''); setExit(true); };
     window.addEventListener('pointerup', arm);
     window.addEventListener('popstate', back);
     return () => { window.removeEventListener('pointerup', arm); window.removeEventListener('popstate', back); };
   }, []);
 
-  const leave = () => { window.close(); history.back(); setExit(false); };
+  const leave = () => { leaving.current = true; setExit(false); setDone(true); window.close(); };
   const yes = async () => {
     setBusy(true); setMsg('');
     try {
@@ -196,6 +198,13 @@ export function DriveAgent({ getData }: { getData: Props['getData'] }) {
   return (
     <>
       {needTap && <button type="button" className="fixed bottom-20 left-3 right-3 z-40 btn-p" onClick={async () => { try { await signIn(); await upload(getData); setNeedTap(false); } catch { /* يبقى الزر ظاهراً */ } }}>☁️ اضغط للمزامنة مع Drive</button>}
+      {done && <div className="fixed inset-0 z-[100] bg-black/80 grid place-items-center p-4">
+        <div className="card p-5 space-y-3 w-full max-w-sm text-center">
+          <h3 className="font-head font-black text-lg">يمكنك الخروج الآن ✅</h3>
+          <p className="text-sm">اضغط زر الرجوع ◀ مرة أخرى، أو زر الهاتف الرئيسي.</p>
+          <button type="button" className="btn-s w-full" onClick={() => { leaving.current = false; setDone(false); }}>العودة إلى التطبيق</button>
+        </div>
+      </div>}
       {exit && <div className="fixed inset-0 z-[100] bg-black/60 grid place-items-center p-4">
         <div className="card p-5 space-y-3 w-full max-w-sm">
           <h3 className="font-head font-black text-lg">هل تريد الخروج؟</h3>
