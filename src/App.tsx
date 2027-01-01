@@ -9,6 +9,10 @@ import {
   RefreshCw, Receipt, MoreVertical, Lock, Unlock, Sparkles, Mic, MicOff
 } from 'lucide-react';
 import * as localDb from './lib/localDb';
+import { DriveCard, DriveAgent } from './lib/drive';
+
+const driveData = () => api('/api/backup?all=1');
+const driveRestore = (data: any) => api('/api/backup', { method: 'POST', body: JSON.stringify({ data, confirm: true, fullSystemRestore: true }) });
 import { toCentimes, fromCentimes, fmtDZD as rawFmtDZD, todayStr, fmtDateTime, ltrCode } from './lib/money';
 function fmtDZD(centimes: number): string {
   const s = rawFmtDZD(centimes);
@@ -617,7 +621,7 @@ export default function App() {
   useEffect(() => { localDb.getSetting<string>('pin_lock').then(p => { setPinRequired(!!p); setUnlocked(!p); }); }, []);
   if (pinRequired === null) return <div className="min-h-screen grid place-items-center font-bold dark:bg-[#0f1713] dark:text-[#e7efe9]">جارٍ تحميل التطبيق...</div>;
   if (pinRequired && !unlocked) return <PinGate theme={theme} onUnlock={() => setUnlocked(true)} />;
-  return <InstitutionGate theme={theme} />;
+  return <><InstitutionGate theme={theme} /><DriveAgent getData={driveData} /></>;
 }
 
 // شاشة قفل برمز PIN محلي — بديل اختياري بسيط عن تسجيل الدخول الخارجي الملغى، لحماية بيانات التطبيق
@@ -766,6 +770,7 @@ function InstitutionPicker({ institutions, err, onSelect, onRefresh, theme }: an
             <input type="file" accept=".json,application/json" className="hidden" disabled={busy} onChange={e => restoreFirst(e.target.files?.[0])} />
           </label>
         )}
+        {isFirstEverOpen && <div className="mb-3"><DriveCard getData={driveData} restore={driveRestore} restoreOnly /></div>}
         {!form ? (
           activeList.length < localDb.MAX_INSTITUTIONS && <button className="btn-p w-full" onClick={() => { setForm({ name: '', type: 'ثانوية', wilaya: '', commune: '', code: '' }); setFErr(''); }}><Plus size={16} className="inline" /> {isFirstEverOpen ? 'أنشئ مؤسستك الأولى' : 'إضافة مؤسسة جديدة'}</button>
         ) : (
@@ -1101,7 +1106,7 @@ function Shell({ theme, institutionId, institutions, activeInstitution, onSwitch
           <div className="no-print mb-3 ml-2.5 mr-auto w-fit max-w-full flex flex-wrap items-center gap-1.5">
           {year && section !== 'expenses' && section !== 'dashboard' && (
             <button type="button" onClick={() => setQuickExpenseOpen(true)} title="نفقة سريعة" aria-label="نفقة سريعة" className="flex items-center justify-center gap-1.5 shrink-0 h-10 min-w-10 rounded-xl border-2 border-dashed border-[#0ea5e9] bg-[#eaf7ff]/95 dark:bg-[#0c2338]/95 text-[#0369a1] dark:text-[#7dd3fc] font-head font-extrabold text-[13px] px-2.5 shadow-lg backdrop-blur-sm">
-              <QuickExpenseIcon size={16} />
+              <QuickExpenseIcon size={16} /><span className="whitespace-nowrap">نفقة سريعة</span>
             </button>
           )}
           {section === 'revenues' && (
@@ -3868,6 +3873,7 @@ function Backup({ ctx }: any) {
     XLSX.writeFile(wb, `ميزانية-${ctx.year.year}-شامل.xlsx`); ctx.notify('تم تصدير Excel الشامل للسنة الحالية');
   };
   return <div className="grid md:grid-cols-2 gap-3">
+    <DriveCard getData={driveData} restore={driveRestore} />
     <div className="card p-5 space-y-3">
       <h3 className="font-head font-extrabold flex items-center gap-2"><Download size={18} /> نسخة احتياطية مستقلة لمؤسسة «{ctx.activeInstitution?.name}»</h3>
       <p className="text-sm text-gray-600">بياناتك محفوظة في هذا الهاتف فقط، فخذ نسخة احتياطية بانتظام. هذه النسخة تشمل سنوات وبيانات المؤسسة النشطة حالياً فقط، وتتضمّن هوية المؤسسة للتحقق منها قبل أي استرجاع.</p>
