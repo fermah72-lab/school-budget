@@ -350,6 +350,7 @@ async function api(path: string, opts: RequestInit = {}): Promise<any> {
       const fromItem = await localDb.getById<any>(localDb.STORES.items, Number(body.from_item_id));
       const toItem = await localDb.getById<any>(localDb.STORES.items, Number(body.to_item_id));
       if (!fromItem || !toItem) throw new Error('إحدى المادتين غير موجودة');
+      if ((await cateringTargets(fromItem.fiscal_year_id)).expense?.id === fromItem.id) throw new Error('أموال الإطعام مقيَّدة، ولا تُحوَّل إلى مادة أخرى');
       if (Number(fromItem.fiscal_year_id) !== Number(toItem.fiscal_year_id)) throw new Error('التحويل يجب أن يكون داخل السنة المالية نفسها');
       if (body.transfer_type === 'internal' && Number(fromItem.chapter_id) !== Number(toItem.chapter_id)) throw new Error('التحويل الداخلي يكون بين مادتين في الباب نفسه فقط. للتحويل بين بابين اختر «تحويل بين الأبواب».');
       if (body.transfer_type === 'inter_chapter' && Number(fromItem.chapter_id) === Number(toItem.chapter_id)) throw new Error('التحويل بين الأبواب يتطلب بابين مختلفين');
@@ -375,6 +376,7 @@ async function api(path: string, opts: RequestInit = {}): Promise<any> {
     if (method === 'POST') {
       const item = await localDb.getById<any>(localDb.STORES.items, Number(body.item_id));
       if (!item) throw new Error('المادة غير موجودة');
+      if ((await cateringTargets(item.fiscal_year_id)).expense?.id === item.id) throw new Error('اعتماد الإطعام آلي، ويتغير فقط بتعديل تعداد التلاميذ');
       let allocationDate = body.allocation_date;
       if (body.meeting_id) { const meeting = await localDb.getById<any>(localDb.STORES.councilMeetings, Number(body.meeting_id)); if (meeting) allocationDate = meeting.meeting_date; }
       const created = await localDb.addAllocation({ fiscal_year_id: item.fiscal_year_id, chapter_id: item.chapter_id, item_id: item.id, amount_centimes: Math.round(Number(body.amount_centimes)), allocation_date: allocationDate, notes: body.notes, meeting_id: body.meeting_id ? Number(body.meeting_id) : undefined });
@@ -385,6 +387,7 @@ async function api(path: string, opts: RequestInit = {}): Promise<any> {
       if (body.action === 'zero' || body.action === 'cancel') throw new Error('تعديل أو تصفير أو إلغاء التخصيصات المسجَّلة غير متاح — التخصيصات تُسجَّل لأول مرة فقط.');
       const old = await localDb.getById<any>(localDb.STORES.allocations, Number(body.id));
       if (!old) throw new Error('التخصيص غير موجود');
+      if (old.notes === AUTO_REF) throw new Error('اعتماد الإطعام آلي، ويتغير فقط بتعديل تعداد التلاميذ');
       const updated = await localDb.correctAllocationAmount(Number(body.id), Math.round(Number(body.amount_centimes)), body.reason);
       await writeAudit(old.fiscal_year_id, 'allocation', body.id, 'amount_correction', JSON.stringify(old), JSON.stringify(updated), body.reason);
       return updated;
@@ -1771,7 +1774,7 @@ function Dashboard({ ctx, go }: any) {
 
   // مصدر موحَّد وحيد (lib/calc.ts) لأرقام التخصيص/التوزيع — نفس القيم حرفياً المعروضة في واجهة
   // «تخصيص اعتمادات النفقات»، فلا يمكن أن يختلف الرقم بين الشاشتين لنفس البيانات.
-  const distSummary = computeDistributionSummary(revItems.map((i: any) => ctx.statsByItem.get(i.id)), ctx.expensePool, ctx.allocations);
+  const distSummary = distribution(ctx, revItems);
   // الالتزامات القائمة والنفقات المدفوعة فعلياً والرصيد المتاح: تُحتسب من نفس "governingRemaining"
   // الموحَّد (lib/calc.ts) المستعمل في كل شاشات تسجيل النفقة والتحقق في الخادم معاً — فلا يوجد خصم
   // مزدوج: committed يشمل أصلاً أي مبلغ دُفع من نفس العملية (paid ≤ committed دائماً لكل سجل نفقة)،
@@ -2083,6 +2086,18 @@ async function applyCatering(yearId: number, data: any) {
     if (amount > 0) await localDb.addRevenue({ fiscal_year_id: yearId, chapter_id: item.chapter_id, item_id: item.id, operation_type: 'estimate', amount_centimes: amount, operation_date: todayStr(), reference: AUTO_REF, notes: 'إدراج آلي — الإطعام' });
   }
   if (r.total > 0) await localDb.addAllocation({ fiscal_year_id: yearId, chapter_id: t.expense.chapter_id, item_id: t.expense.id, amount_centimes: r.total, allocation_date: todayStr(), notes: AUTO_REF });
+}
+
+function distribution(ctx: any, revItems: any[]) {
+  const s = computeDistributionSummary(revItems.map((i: any) => ctx.statsByItem.get(i.id)), ctx.expensePool, ctx.allocations);
+  const sum = (rows: any[]) => rows.reduce((n: number, x: any) => n + Number(x.amount_centimes || 0), 0);
+  const estimated = sum(ctx.revenues.filter((x: any) => x.status === 'active' && x.operation_type === 'estimate'));
+  const catering = sum(ctx.allocations.filter((x: any) => x.status === 'active' && x.notes === AUTO_REF));
+  const manual = Number(ctx.expensePool?.total_centimes || 0);
+  const base = manual > 0 ? manual : estimated;
+  const remaining = base - s.expenseDistributed;
+  return { ...s, distributionBase: base, remainingToDistribute: remaining, isOverrun: remaining < 0,
+    distributedPct: base > 0 ? Math.round((s.expenseDistributed / base) * 1000) / 10 : 0, estimated, catering };
 }
 
 function PupilFields({ data, onChange, disabled }: any) {
@@ -3275,7 +3290,7 @@ function TotalExpenseCreditCard({ distributionBase, expenseDistributed, remainin
   );
 }
 
-function AllocationSummaryPanel({ revenueCollected, distributionBase, expenseDistributed, remainingToDistribute, distributedPct, isOverrun, hasManualPool }: any) {
+function AllocationSummaryPanel({ estimated, catering, revenueCollected, distributionBase, expenseDistributed, remainingToDistribute, distributedPct, isOverrun, hasManualPool }: any) {
   return (
     <div className="card p-4">
       <div className="flex flex-wrap items-center gap-5">
@@ -3283,14 +3298,18 @@ function AllocationSummaryPanel({ revenueCollected, distributionBase, expenseDis
         <div className="flex-1 min-w-[260px] space-y-3">
           <div className="grid sm:grid-cols-2 gap-3">
             <div className="bg-green-50 border border-green-200 rounded-xl p-2.5 flex flex-col justify-center">
-              <p className="text-[12px] font-bold text-green-800">مجموع الإيرادات المحصّلة {hasManualPool ? '' : '(المرجع التلقائي)'}</p>
+              <p className="text-[12px] font-bold text-green-800">مجموع الإيرادات المحصّلة</p>
               <p className="font-head font-black text-lg num text-green-900">{fmtDZD(revenueCollected)}</p>
+<p className="text-[12px] font-bold text-green-800">المقدَّرة: {fmtDZD(estimated)}</p>
+<p className="text-[12px] font-bold text-green-800">الباقي للتحصيل: {fmtDZD(Math.max(0, estimated - revenueCollected))}</p>
             </div>
             <TotalExpenseCreditCard distributionBase={distributionBase} expenseDistributed={expenseDistributed} remainingToDistribute={remainingToDistribute}
               distributedPct={distributedPct} isOverrun={isOverrun} hasManualPool={hasManualPool} />
           </div>
           <div>
             <p className="text-[12px] font-bold text-gray-600 mb-1">نسبة التخصيص</p>
+<p className="text-[12px] font-bold mb-1">🍽️ الإطعام (مقيَّد، آلي): {fmtDZD(catering)}</p>
+<p className="text-[12px] font-bold mb-1">المتاح للتوزيع اليدوي: {fmtDZD(Math.max(0, remainingToDistribute))}</p>
             <AllocationProgressBar pct={distributedPct} overrun={isOverrun} />
           </div>
           {isOverrun && <p className="text-[12px] font-bold text-red-700 flex items-center gap-1"><ShieldAlert size={14} /> تنبيه: مجموع اعتمادات النفقات المخصصة يتجاوز إجمالي اعتماد النفقات بمقدار {fmtDZD(-remainingToDistribute)}. كل تخصيص جديد يتجاوز هذا الإجمالي يُمنع تلقائياً إلا بتبرير موثّق (آلية تجاوز مسجَّلة في سجل الرقابة).</p>}
@@ -3322,7 +3341,7 @@ function CreditsAllocations({ ctx, openModalSignal, presetItem, clearPreset }: a
 
   // --- مصدر موحَّد وحيد (lib/calc.ts: computeDistributionSummary) لكل أرقام التوزيع — تستعمله هذه
   // الشاشة ولوحة القيادة معاً حرفياً، فلا يمكن أن يختلف الرقم بين الشاشتين لنفس البيانات. ---
-  const distSummary = computeDistributionSummary(revenueItems.map((i: any) => ctx.statsByItem.get(i.id)), ctx.expensePool, ctx.allocations);
+  const distSummary = distribution(ctx, revenueItems);
   const { revenueCollected, distributionBase, expenseDistributed, remainingToDistribute, distributedPct, isOverrun: isDistributionOverrun } = distSummary;
   const remainingPct = Math.round((100 - distributedPct) * 10) / 10;
   // الجزء ب (البند 4): إشعار toast عند اكتشاف تجاوز فعلي حقيقي (المخصَّص يتجاوز الإيرادات
@@ -3456,7 +3475,7 @@ function CreditsAllocations({ ctx, openModalSignal, presetItem, clearPreset }: a
     </div>
 
     {tab === 'expense' && <div className="space-y-3">
-      <AllocationSummaryPanel revenueCollected={revenueCollected} distributionBase={distributionBase} expenseDistributed={expenseDistributed}
+      <AllocationSummaryPanel estimated={distSummary.estimated} catering={distSummary.catering} revenueCollected={revenueCollected} distributionBase={distributionBase} expenseDistributed={expenseDistributed}
         remainingToDistribute={remainingToDistribute} distributedPct={distributedPct}
         isOverrun={isDistributionOverrun} hasManualPool={!!ctx.expensePool && Number(ctx.expensePool.total_centimes) > 0} />
 
@@ -3493,7 +3512,7 @@ function CreditsAllocations({ ctx, openModalSignal, presetItem, clearPreset }: a
 
       <div className="card p-4 print-area overflow-x-auto">
         <div className="flex items-center justify-between mb-2 no-print"><h3 className="font-head font-extrabold">التخصيصات المسجَّلة على مواد النفقات</h3><div className="flex gap-2"><button className="btn-s text-[12px]" onClick={exportAllocationsExcel}><FileSpreadsheet size={14} className="inline" /> Excel</button><button className="btn-s text-[12px]" onClick={() => window.dispatchEvent(new Event('app-print'))}><Printer size={14} className="inline" /> طباعة</button></div></div>
-        <p className="text-[12px] text-gray-500 mb-2 no-print">المرجع: مجموع الإيرادات المحصَّلة المتاحة للتخصيص <b className="num">{fmtDZD(revenueCollected)}</b> • قائمة التخصيصات الأصلية المسجَّلة لأول مرة فقط — لا تعديل ولا تصفير ولا إلغاء من هذه الواجهة. «مصدر الإيراد» أدناه يظهر فقط لتخصيصات تاريخية قديمة مرتبطة بمادة إيراد محددة.</p>
+        <p className="text-[12px] text-gray-500 mb-2 no-print">المرجع: إجمالي اعتماد النفقات <b className="num">{fmtDZD(distributionBase)}</b> • قائمة التخصيصات الأصلية المسجَّلة لأول مرة فقط — لا تعديل ولا تصفير ولا إلغاء من هذه الواجهة. «مصدر الإيراد» أدناه يظهر فقط لتخصيصات تاريخية قديمة مرتبطة بمادة إيراد محددة.</p>
         <table className="w-full text-[13px]"><thead><tr><th>التاريخ</th><th>مصدر الإيراد</th><th>الاجتماع</th><th>الباب</th><th>المادة</th><th>المبلغ المخصص</th><th>ملاحظات</th><th className="no-print">إجراءات</th></tr></thead><tbody>
           {allocationsOrdered.map((a: any) => {
             const mId = ctx.meetingIdForAllocation(a.id); const meeting = mId ? ctx.meetingById(mId) : null;
@@ -3502,7 +3521,7 @@ function CreditsAllocations({ ctx, openModalSignal, presetItem, clearPreset }: a
             <td className="num">{a.allocation_date}</td>
             <td>{revLink ? <span className="text-[12px] text-green-700 font-bold">{ctx.itName(revLink.revenue_item_id)}{revLink.reference ? <span className="block text-gray-500 font-normal">مرجع: {revLink.reference}</span> : null}</span> : <span className="text-[12px] text-gray-400">—</span>}</td>
             <td>{meeting ? <span className="text-[12px] text-purple-700 font-bold">{meeting.council_name}</span> : <span className="text-[12px] text-gray-400">بدون اجتماع</span>}</td><td>{ctx.chName(a.chapter_id)}</td><td className="font-bold">{ctx.itName(a.item_id)}</td><td className="num font-bold">{fmtDZD(a.amount_centimes)}</td>
-            <td>{a.notes || '—'}</td>
+            <td>{a.notes === AUTO_REF ? 'إدراج آلي — الإطعام' : a.notes || '—'}</td>
             {/* البند 2: «تعديل المبلغ» يظهر فقط لمن يملك صلاحية إنشاء التخصيصات (نفس شرط ctx.canWrite
                 المعتمد في زر «تخصيص اعتمادات النفقات» وفي الخادم requireWriter)، وفقط على تخصيص
                 فعّال — لا يظهر على تخصيص غير فعّال إن وُجد مستقبلاً. */}
@@ -3515,7 +3534,7 @@ function CreditsAllocations({ ctx, openModalSignal, presetItem, clearPreset }: a
     </div>}
 
     {tab === 'monitor' && <div className="space-y-3">
-      <AllocationSummaryPanel revenueCollected={revenueCollected} distributionBase={distributionBase} expenseDistributed={expenseDistributed}
+      <AllocationSummaryPanel estimated={distSummary.estimated} catering={distSummary.catering} revenueCollected={revenueCollected} distributionBase={distributionBase} expenseDistributed={expenseDistributed}
         remainingToDistribute={remainingToDistribute} distributedPct={distributedPct}
         isOverrun={isDistributionOverrun} hasManualPool={!!ctx.expensePool && Number(ctx.expensePool.total_centimes) > 0} />
       <div className="card p-4 print-area overflow-x-auto">
@@ -3578,7 +3597,7 @@ function CreditsAllocations({ ctx, openModalSignal, presetItem, clearPreset }: a
         <button className="btn-p w-full" disabled={allocBusy || (allocWouldOverrun && !allocForm.override)} onClick={saveAlloc}>{allocBusy ? 'جارٍ التنفيذ...' : 'تخصيص المبلغ'}</button>
       </div></Modal>}
 
-    {zeroPoolConfirm && <ReasonModal title="تصفير السقف اليدوي للتوزيع إلى 0.00 دج (يعود المرجع التلقائي: مجموع الإيرادات المحصَّلة)" onClose={() => setZeroPoolConfirm(false)} onConfirm={async (reason: string) => { await api('/api/credit-declarations', { method: 'POST', body: JSON.stringify({ fiscal_year_id: ctx.year.id, budget_type: 'expense_distribution', total_centimes: 0, notes: ctx.expensePool?.notes || '', reason }) }); ctx.notify('تم تصفير السقف اليدوي؛ المرجع الآن مجموع الإيرادات المحصَّلة تلقائياً'); await ctx.refresh(); }} />}
+    {zeroPoolConfirm && <ReasonModal title="تصفير السقف اليدوي للتوزيع إلى 0.00 دج (يعود المرجع التلقائي: الإيرادات المقدَّرة)" onClose={() => setZeroPoolConfirm(false)} onConfirm={async (reason: string) => { await api('/api/credit-declarations', { method: 'POST', body: JSON.stringify({ fiscal_year_id: ctx.year.id, budget_type: 'expense_distribution', total_centimes: 0, notes: ctx.expensePool?.notes || '', reason }) }); ctx.notify('تم تصفير السقف اليدوي؛ المرجع الآن مجموع الإيرادات المحصَّلة تلقائياً'); await ctx.refresh(); }} />}
 
     {/* البند 2: نافذة تصحيح مبلغ تخصيص مسجَّل — تحديث نفس السجل فقط (لا تاريخ، لا ربط اجتماع، لا
         سجل جديد)، مع عرض المبلغ الحالي والمنفَق على المادة والمتبقي غير الموزَّع في السقف قبل
@@ -3616,7 +3635,7 @@ function CreditsAllocations({ ctx, openModalSignal, presetItem, clearPreset }: a
           {ctx.expenses.filter((e: any) => e.item_id === detailItem.id).length === 0 && <tr><td colSpan={4} className="text-center text-gray-400 py-2">لا نفقات.</td></tr>}
         </tbody></table></div>
         <div><h4 className="font-bold mb-1">التخصيصات</h4><table className="w-full text-[12.5px]"><thead><tr><th>التاريخ</th><th>المبلغ</th><th>ملاحظات</th><th>الحالة</th></tr></thead><tbody>
-          {ctx.allocations.filter((a: any) => a.item_id === detailItem.id).map((a: any) => <tr key={a.id}><td className="num">{a.allocation_date}</td><td className="num">{fmtDZD(a.amount_centimes)}</td><td>{a.notes || '—'}</td><td>{a.status === 'cancelled' ? 'ملغى' : 'فعال'}</td></tr>)}
+          {ctx.allocations.filter((a: any) => a.item_id === detailItem.id).map((a: any) => <tr key={a.id}><td className="num">{a.allocation_date}</td><td className="num">{fmtDZD(a.amount_centimes)}</td><td>{a.notes === AUTO_REF ? 'إدراج آلي — الإطعام' : a.notes || '—'}</td><td>{a.status === 'cancelled' ? 'ملغى' : 'فعال'}</td></tr>)}
           {ctx.allocations.filter((a: any) => a.item_id === detailItem.id).length === 0 && <tr><td colSpan={4} className="text-center text-gray-400 py-2">لا تخصيصات.</td></tr>}
         </tbody></table></div>
         <div><h4 className="font-bold mb-1">التحويلات (وارد/صادر)</h4><table className="w-full text-[12.5px]"><thead><tr><th>التاريخ</th><th>النوع</th><th>الاتجاه</th><th>المبلغ</th><th>الحالة</th></tr></thead><tbody>
